@@ -1,7 +1,7 @@
 package com.hospitalmanagement.hospital.security.jwt.user;
 
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDocumentationRepository;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDocumentationService;
+import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDocumentationRepository;
+import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
 import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
 import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
 import com.hospitalmanagement.hospital.encounter.read.EncounterReadRepository;

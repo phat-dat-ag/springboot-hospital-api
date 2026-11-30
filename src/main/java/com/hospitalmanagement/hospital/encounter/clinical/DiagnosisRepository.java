@@ -18,7 +18,7 @@ import java.util.UUID;
 public class DiagnosisRepository {
     private final JdbcClient jdbc;
 
-    List<Code> codes(String query, long offset, int limit) {
+    public List<Code> codes(String query, long offset, int limit) {
         return jdbc.sql("""
                         SELECT id, coding_system, system_version, code, description
                         FROM diagnosis_codes
@@ -27,11 +27,13 @@ public class DiagnosisRepository {
                         ORDER BY coding_system, system_version, code, id
                         LIMIT :limit OFFSET :offset
                         """)
-                .param("query", query).param("offset", offset).param("limit", limit)
+                .param("query", query)
+                .param("offset", offset)
+                .param("limit", limit)
                 .query(DiagnosisRepository::code).list();
     }
 
-    Optional<Code> activeCodeForShare(UUID id) {
+    public Optional<Code> activeCodeForShare(UUID id) {
         return jdbc.sql("""
                         SELECT id, coding_system, system_version, code, description
                         FROM diagnosis_codes WHERE id = :id AND is_active FOR SHARE
@@ -39,7 +41,7 @@ public class DiagnosisRepository {
                 .param("id", id).query(DiagnosisRepository::code).optional();
     }
 
-    Optional<Diagnosis> insert(
+    public Optional<Diagnosis> insert(
             UUID encounter, UUID doctor, Code code, boolean primary, String description
     ) {
         return jdbc.sql("""
@@ -51,12 +53,15 @@ public class DiagnosisRepository {
                         RETURNING id AS diagnosis_id, diagnosing_doctor_id, is_primary,
                             clinical_description, status, diagnosed_at
                         """)
-                .param("encounter", encounter).param("code", code.id()).param("doctor", doctor)
-                .param("primary", primary).param("description", description)
+                .param("encounter", encounter)
+                .param("code", code.id())
+                .param("doctor", doctor)
+                .param("primary", primary)
+                .param("description", description)
                 .query((row, index) -> diagnosis(row, code)).optional();
     }
 
-    void recordHistory(Diagnosis diagnosis, UUID actor) {
+    public void recordHistory(Diagnosis diagnosis, UUID actor) {
         jdbc.sql("""
                         INSERT INTO diagnosis_histories (
                             encounter_diagnosis_id, new_code_id, new_status, is_primary,
@@ -66,14 +71,17 @@ public class DiagnosisRepository {
                             :actor, 'initial_recording', :diagnosed
                         )
                         """)
-                .param("id", diagnosis.id()).param("code", diagnosis.code().id())
-                .param("status", diagnosis.status()).param("primary", diagnosis.primary())
-                .param("description", diagnosis.clinicalDescription()).param("actor", actor)
+                .param("id", diagnosis.id())
+                .param("code", diagnosis.code().id())
+                .param("status", diagnosis.status())
+                .param("primary", diagnosis.primary())
+                .param("description", diagnosis.clinicalDescription())
+                .param("actor", actor)
                 .param("diagnosed", diagnosis.diagnosedAt().atOffset(ZoneOffset.UTC))
                 .update();
     }
 
-    List<Diagnosis> diagnoses(UUID encounter, long offset, int limit) {
+    public List<Diagnosis> diagnoses(UUID encounter, long offset, int limit) {
         return jdbc.sql("""
                         SELECT d.id AS diagnosis_id, d.diagnosing_doctor_id, d.is_primary,
                             d.clinical_description, d.status, d.diagnosed_at,
@@ -83,28 +91,50 @@ public class DiagnosisRepository {
                         ORDER BY d.is_primary DESC, d.diagnosed_at DESC, d.id DESC
                         LIMIT :limit OFFSET :offset
                         """)
-                .param("encounter", encounter).param("offset", offset).param("limit", limit)
+                .param("encounter", encounter)
+                .param("offset", offset)
+                .param("limit", limit)
                 .query((row, index) -> diagnosis(row, code(row, index))).list();
     }
 
     private static Code code(ResultSet row, int index) throws SQLException {
-        return new Code(row.getObject("id", UUID.class), row.getString("coding_system"),
-                row.getString("system_version"), row.getString("code"),
-                row.getString("description"));
+        return new Code(
+                row.getObject("id", UUID.class),
+                row.getString("coding_system"),
+                row.getString("system_version"),
+                row.getString("code"),
+                row.getString("description")
+        );
     }
 
     private static Diagnosis diagnosis(ResultSet row, Code code) throws SQLException {
-        return new Diagnosis(row.getObject("diagnosis_id", UUID.class), code,
-                row.getObject("diagnosing_doctor_id", UUID.class), row.getBoolean("is_primary"),
-                row.getString("clinical_description"), row.getString("status"),
+        return new Diagnosis(
+                row.getObject("diagnosis_id", UUID.class),
+                code,
+                row.getObject("diagnosing_doctor_id", UUID.class),
+                row.getBoolean("is_primary"),
+                row.getString("clinical_description"),
+                row.getString("status"),
                 row.getObject("diagnosed_at", OffsetDateTime.class).toInstant());
     }
 
-    public record Code(UUID id, String codingSystem, String systemVersion, String code,
-                       String description) {
+    public record Code(
+            UUID id,
+            String codingSystem,
+            String systemVersion,
+            String code,
+            String description
+    ) {
     }
 
-    public record Diagnosis(UUID id, Code code, UUID diagnosingDoctorId, boolean primary,
-                            String clinicalDescription, String status, Instant diagnosedAt) {
+    public record Diagnosis(
+            UUID id,
+            Code code,
+            UUID diagnosingDoctorId,
+            boolean primary,
+            String clinicalDescription,
+            String status,
+            Instant diagnosedAt
+    ) {
     }
 }

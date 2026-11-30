@@ -1,16 +1,18 @@
-package com.hospitalmanagement.hospital.encounter.clinical;
+package com.hospitalmanagement.hospital.encounter.clinical.controller;
 
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.CreateNote;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.EditNote;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Note;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.NoteSummary;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Page;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.RecordVitals;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.SignNote;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Vitals;
+import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.CreateNote;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.EditNote;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Note;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.NoteSummary;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Page;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.RecordVitals;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.SignNote;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Vitals;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -47,18 +49,23 @@ import java.util.UUID;
 @ApiResponse(responseCode = "503", description = "Account verification unavailable")
 @RequiredArgsConstructor
 public class ClinicalDocumentationController extends BaseController {
-    private final ClinicalDocumentationService documentation;
+    private final ClinicalDocumentationService clinicalDocumentationService;
 
     @PostMapping("/vitals")
     @Operation(summary = "Record vital measurements during examination")
     @ApiResponse(responseCode = "201", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Vitals>> recordVitals(
-            @PathVariable UUID id,
-            @Valid @RequestBody RecordVitals request,
+            @PathVariable
+            UUID id,
+
+            @Valid
+            @RequestBody
+            RecordVitals request,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.recordVitals(id, request, authentication),
+                clinicalDocumentationService.recordVitals(id, request, authentication),
                 response(HttpStatus.CREATED)
         );
     }
@@ -67,13 +74,19 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "List vital measurements")
     @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Page<Vitals>>> vitals(
-            @PathVariable UUID id,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
+            @PathVariable
+            UUID id,
+
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @RequestParam(defaultValue = "20")
+            int size,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.vitals(id, page, size, authentication),
+                clinicalDocumentationService.vitals(id, page, size, authentication),
                 response(HttpStatus.OK)
         );
     }
@@ -82,12 +95,17 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "Create a draft assessment")
     @ApiResponse(responseCode = "201", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> create(
-            @PathVariable UUID id,
-            @Valid @RequestBody CreateNote request,
+            @PathVariable
+            UUID id,
+
+            @Valid
+            @RequestBody
+            CreateNote request,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.create(id, request, authentication),
+                clinicalDocumentationService.create(id, request, authentication),
                 response(HttpStatus.CREATED)
         );
     }
@@ -96,13 +114,19 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "List visible note summaries")
     @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Page<NoteSummary>>> notes(
-            @PathVariable UUID id,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
+            @PathVariable
+            UUID id,
+
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @RequestParam(defaultValue = "20")
+            int size,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.notes(id, page, size, authentication),
+                clinicalDocumentationService.notes(id, page, size, authentication),
                 response(HttpStatus.OK)
         );
     }
@@ -111,12 +135,16 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "Read a clinical note")
     @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> note(
-            @PathVariable UUID id,
-            @PathVariable UUID noteId,
+            @PathVariable
+            UUID id,
+
+            @PathVariable
+            UUID noteId,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.note(id, noteId, authentication),
+                clinicalDocumentationService.note(id, noteId, authentication),
                 response(HttpStatus.OK)
         );
     }
@@ -125,13 +153,20 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "Update the reviewed draft revision")
     @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> edit(
-            @PathVariable UUID id,
-            @PathVariable UUID noteId,
-            @Valid @RequestBody EditNote request,
+            @PathVariable
+            UUID id,
+
+            @PathVariable
+            UUID noteId,
+
+            @Valid
+            @RequestBody
+            EditNote request,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.edit(id, noteId, request, authentication),
+                clinicalDocumentationService.edit(id, noteId, request, authentication),
                 response(HttpStatus.OK)
         );
     }
@@ -140,13 +175,20 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "Sign the reviewed draft revision")
     @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> sign(
-            @PathVariable UUID id,
-            @PathVariable UUID noteId,
-            @Valid @RequestBody SignNote request,
+            @PathVariable
+            UUID id,
+
+            @PathVariable
+            UUID noteId,
+
+            @Valid
+            @RequestBody
+            SignNote request,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                documentation.sign(id, noteId, request, authentication),
+                clinicalDocumentationService.sign(id, noteId, request, authentication),
                 response(HttpStatus.OK)
         );
     }
@@ -155,15 +197,24 @@ public class ClinicalDocumentationController extends BaseController {
     @Operation(summary = "Set the assigned encounter's independent clinical conclusion")
     @ApiResponse(responseCode = "200", description = "Conclusion stored")
     public ResponseEntity<@NonNull APIResponse<ClinicalDtos.Conclusion>> conclusion(
-            @PathVariable UUID id,
-            @Valid @RequestBody ClinicalDtos.UpdateConclusion request,
+            @PathVariable
+            UUID id,
+
+            @Valid
+            @RequestBody
+            ClinicalDtos.UpdateConclusion request,
+
             JwtAuthenticationToken authentication
     ) {
-        return success(documentation.updateConclusion(id, request, authentication),
-                response(HttpStatus.OK));
+        return success(
+                clinicalDocumentationService.updateConclusion(id, request, authentication),
+                response(HttpStatus.OK)
+        );
     }
 
     private static ResponseEntity.BodyBuilder response(HttpStatus status) {
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore());
+        return ResponseEntity
+                .status(status)
+                .cacheControl(CacheControl.noStore());
     }
 }
