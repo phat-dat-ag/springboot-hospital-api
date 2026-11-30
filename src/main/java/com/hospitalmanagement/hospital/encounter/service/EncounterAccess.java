@@ -2,8 +2,8 @@ package com.hospitalmanagement.hospital.encounter.service;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
-import com.hospitalmanagement.hospital.encounter.doctor.DoctorEligibility;
-import com.hospitalmanagement.hospital.encounter.repository.DoctorRepository;
+import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
+import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;

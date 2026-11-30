@@ -3,7 +3,7 @@ package com.hospitalmanagement.hospital.controller;
 import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDocumentationRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDocumentationService;
 import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
-import com.hospitalmanagement.hospital.encounter.doctor.DoctorCandidates;
+import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
 import com.hospitalmanagement.hospital.encounter.read.EncounterReadRepository;
 import com.hospitalmanagement.hospital.encounter.read.EncounterReadService;
 import com.hospitalmanagement.hospital.encounter.registration.EncounterRegistrationService;
@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         ClinicalDocumentationRepository.class,
         DiagnosisRepository.class,
         ClinicalDocumentationService.class,
-        DoctorCandidates.class,
+        DoctorCandidatesRepositoryImpl.class,
         EncounterRegistrationService.class,
         EncounterRegistrationStore.class,
         EncounterReadRepository.class,

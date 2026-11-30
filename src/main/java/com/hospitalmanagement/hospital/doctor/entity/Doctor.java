@@ -1,4 +1,4 @@
-package com.hospitalmanagement.hospital.encounter.entity;
+package com.hospitalmanagement.hospital.doctor.entity;
 
 import lombok.AccessLevel;
 import lombok.Getter;

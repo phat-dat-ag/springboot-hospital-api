@@ -2,11 +2,11 @@ package com.hospitalmanagement.hospital.encounter.registration;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
-import com.hospitalmanagement.hospital.encounter.doctor.DoctorEligibility;
+import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterRegistrationResponse;
 import com.hospitalmanagement.hospital.encounter.entity.EncounterStatusHistory;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
-import com.hospitalmanagement.hospital.encounter.repository.DoctorRepository;
+import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterStatusHistoryRepository;
 import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
 import com.hospitalmanagement.hospital.patient.entity.ClinicalAuditLog;

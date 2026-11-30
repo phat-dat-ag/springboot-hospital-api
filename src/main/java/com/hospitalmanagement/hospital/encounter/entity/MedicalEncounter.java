@@ -1,6 +1,7 @@
 package com.hospitalmanagement.hospital.encounter.entity;
 
 import com.hospitalmanagement.hospital.common.entity.TimestampedEntity;
+import com.hospitalmanagement.hospital.doctor.entity.Doctor;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
 import com.hospitalmanagement.hospital.encounter.service.EncounterTransitions;
 import com.hospitalmanagement.hospital.patient.entity.Patient;
