@@ -3,11 +3,12 @@ package com.hospitalmanagement.hospital.encounter.clinical;
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Page;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.RecordDiagnosis;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Page;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.RecordDiagnosis;
 import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository.Code;
 import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository.Diagnosis;
 
+import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -43,9 +44,15 @@ public class DiagnosisController extends BaseController {
     @GetMapping("/diagnosis-codes")
     @Operation(summary = "Search active diagnosis codes")
     public ResponseEntity<@NonNull APIResponse<Page<Code>>> codes(
-            @RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "")
+            String q,
+
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @RequestParam(defaultValue = "20")
+            int size,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
@@ -59,9 +66,15 @@ public class DiagnosisController extends BaseController {
     @ApiResponse(responseCode = "404", description = "Encounter missing or outside assignment")
     @ApiResponse(responseCode = "500", description = "Required audit could not be recorded")
     public ResponseEntity<@NonNull APIResponse<Page<Diagnosis>>> diagnoses(
-            @PathVariable UUID id,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
+            @PathVariable
+            UUID id,
+
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @RequestParam(defaultValue = "20")
+            int size,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
@@ -77,8 +90,13 @@ public class DiagnosisController extends BaseController {
     @ApiResponse(responseCode = "409", description = "Duplicate code, primary or encounter conflict")
     @ApiResponse(responseCode = "500", description = "Required write could not be recorded")
     public ResponseEntity<@NonNull APIResponse<Diagnosis>> record(
-            @PathVariable UUID id,
-            @Valid @RequestBody RecordDiagnosis request,
+            @PathVariable
+            UUID id,
+
+            @Valid
+            @RequestBody
+            RecordDiagnosis request,
+
             JwtAuthenticationToken authentication
     ) {
         return success(

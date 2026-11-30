@@ -1,17 +1,20 @@
-package com.hospitalmanagement.hospital.encounter.clinical;
+package com.hospitalmanagement.hospital.encounter.clinical.service;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.CreateNote;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.EditNote;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Note;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.NoteSummary;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Page;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.RecordVitals;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.SignNote;
-import com.hospitalmanagement.hospital.encounter.clinical.ClinicalDtos.Vitals;
+import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.CreateNote;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.EditNote;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Note;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.NoteSummary;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Page;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.RecordVitals;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.SignNote;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Vitals;
 import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
 import com.hospitalmanagement.hospital.doctor.entity.Doctor;
+import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDocumentationRepository;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
@@ -55,22 +58,26 @@ public class ClinicalDocumentationService {
     private static final int MAX_PAGE_SIZE = 50;
     private static final Instant EARLIEST_MEASUREMENT = Instant.parse("0001-01-01T00:00:00Z");
 
-    private final EncounterAccess access;
-    private final DoctorEligibility eligibility;
-    private final MedicalEncounterRepository encounters;
-    private final DoctorRepository doctors;
-    private final PatientRepository patients;
-    private final ClinicalDocumentationRepository documentation;
-    private final DiagnosisRepository diagnoses;
-    private final ClinicalAuditLogRepository writes;
-    private final MedicalRecordAccessLogRepository reads;
+    private final EncounterAccess encounterAccess;
+    private final DoctorEligibility doctorEligibility;
+    private final MedicalEncounterRepository medicalEncounterRepository;
+    private final DoctorRepository doctorRepository;
+    private final PatientRepository patientRepository;
+    private final ClinicalDocumentationRepository clinicalDocumentationRepository;
+    private final DiagnosisRepository diagnosisRepository;
+    private final ClinicalAuditLogRepository clinicalAuditLogRepository;
+    private final MedicalRecordAccessLogRepository medicalRecordAccessLogRepository;
     private final JdbcClient jdbc;
     private final Clock clinicClock;
 
     @Transactional
     public Vitals recordVitals(
             UUID id,
-            @Valid @NotNull RecordVitals request,
+
+            @Valid
+            @NotNull
+            RecordVitals request,
+
             JwtAuthenticationToken authentication
     ) {
         Context scope = scope(id, authentication, true);
@@ -85,22 +92,44 @@ public class ClinicalDocumentationService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
 
-        Vitals vital = documentation.insertVitals(id, scope.actor(), measured, request.measurements());
+        Vitals vital = clinicalDocumentationRepository.insertVitals(
+                id,
+                scope.actor(),
+                measured,
+                request.measurements()
+        );
 
-        writeAudit(scope, AuditOperation.CREATE, VITAL_ENTITY, vital.id(), vital.createdAt());
+        writeAudit(
+                scope,
+                AuditOperation.CREATE,
+                VITAL_ENTITY,
+                vital.id(),
+                vital.createdAt()
+        );
 
         return vital;
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
-    public Page<Vitals> vitals(UUID id, int page, int size, JwtAuthenticationToken authentication) {
+    public Page<Vitals> vitals(
+            UUID id,
+            int page,
+            int size,
+            JwtAuthenticationToken authentication
+    ) {
         long offset = offset(page, size);
 
         Context scope = scope(id, authentication, false);
 
-        var rows = documentation.vitals(id, offset, size + 1);
+        var rows = clinicalDocumentationRepository.vitals(id, offset, size + 1);
 
-        readAudit(scope, RecordAccessOperation.SEARCH, "medical_encounters", id, "encounter_vitals");
+        readAudit(
+                scope,
+                RecordAccessOperation.SEARCH,
+                "medical_encounters",
+                id,
+                "encounter_vitals"
+        );
 
         return page(rows, page, size);
     }
@@ -108,14 +137,28 @@ public class ClinicalDocumentationService {
     @Transactional
     public Note create(
             UUID id,
-            @Valid @NotNull CreateNote request,
+
+            @Valid
+            @NotNull
+            CreateNote request,
+
             JwtAuthenticationToken authentication
     ) {
         Context scope = scope(id, authentication, true);
 
-        Note note = documentation.insertNote(id, scope.doctor(), safeContent(request.content()));
+        Note note = clinicalDocumentationRepository.insertNote(
+                id,
+                scope.doctor(),
+                safeContent(request.content())
+        );
 
-        writeAudit(scope, AuditOperation.CREATE, NOTE_ENTITY, note.id(), note.createdAt());
+        writeAudit(
+                scope,
+                AuditOperation.CREATE,
+                NOTE_ENTITY,
+                note.id(),
+                note.createdAt()
+        );
 
         return note;
     }
@@ -131,14 +174,20 @@ public class ClinicalDocumentationService {
 
         Context scope = scope(id, authentication, false);
 
-        var rows = documentation.notes(
+        var rows = clinicalDocumentationRepository.notes(
                 id,
                 scope.doctor(),
                 scope.allowDrafts(),
                 offset, size + 1
         );
 
-        readAudit(scope, RecordAccessOperation.SEARCH, "medical_encounters", id, "encounter_notes");
+        readAudit(
+                scope,
+                RecordAccessOperation.SEARCH,
+                "medical_encounters",
+                id,
+                "encounter_notes"
+        );
 
         return page(rows, page, size);
     }
@@ -147,7 +196,7 @@ public class ClinicalDocumentationService {
     public Note note(UUID id, UUID noteId, JwtAuthenticationToken authentication) {
         Context scope = scope(id, authentication, false);
 
-        Note note = documentation.note(
+        Note note = clinicalDocumentationRepository.note(
                         id, noteId,
                         scope.doctor(),
                         scope.allowDrafts(),
@@ -157,7 +206,13 @@ public class ClinicalDocumentationService {
                         ErrorCode.CLINICAL_NOTE_NOT_FOUND
                 ));
 
-        readAudit(scope, RecordAccessOperation.VIEW, NOTE_ENTITY, noteId, "encounter_note");
+        readAudit(
+                scope,
+                RecordAccessOperation.VIEW,
+                NOTE_ENTITY,
+                noteId,
+                "encounter_note"
+        );
 
         return note;
     }
@@ -165,15 +220,24 @@ public class ClinicalDocumentationService {
     @Transactional
     public Note edit(
             UUID id,
+
             UUID noteId,
-            @Valid @NotNull EditNote request,
+
+            @Valid
+            @NotNull
+            EditNote request,
+
             JwtAuthenticationToken authentication
     ) {
         Context scope = scope(id, authentication, true);
 
         requireDraft(scope, id, noteId, request.expectedRevision());
 
-        Note note = documentation.edit(id, noteId, safeContent(request.content()));
+        Note note = clinicalDocumentationRepository.edit(
+                id,
+                noteId,
+                safeContent(request.content())
+        );
 
         writeAudit(scope, AuditOperation.UPDATE, NOTE_ENTITY, noteId, note.updatedAt());
 
@@ -183,15 +247,20 @@ public class ClinicalDocumentationService {
     @Transactional
     public Note sign(
             UUID id,
+
             UUID noteId,
-            @Valid @NotNull SignNote request,
+
+            @Valid
+            @NotNull
+            SignNote request,
+
             JwtAuthenticationToken authentication
     ) {
         Context scope = scope(id, authentication, true);
 
         requireDraft(scope, id, noteId, request.expectedRevision());
 
-        Note note = documentation.sign(id, noteId);
+        Note note = clinicalDocumentationRepository.sign(id, noteId);
 
         writeAudit(scope, AuditOperation.SIGN, NOTE_ENTITY, noteId, note.signedAt());
 
@@ -206,7 +275,8 @@ public class ClinicalDocumentationService {
     ) {
         String conclusion = safeContent(request.conclusion()).strip();
 
-        if (conclusion.codePoints()
+        if (conclusion
+                .codePoints()
                 .noneMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point))
         ) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
@@ -225,7 +295,8 @@ public class ClinicalDocumentationService {
                     .query(OffsetDateTime.class)
                     .optional()
                     .orElseThrow(() -> new BusinessException(
-                            ErrorCode.CLINICAL_ENCOUNTER_NOT_IN_PROGRESS))
+                            ErrorCode.CLINICAL_ENCOUNTER_NOT_IN_PROGRESS
+                    ))
                     .toInstant();
 
             writeAudit(scope, AuditOperation.UPDATE, "medical_encounters", id, updatedAt);
@@ -252,9 +323,9 @@ public class ClinicalDocumentationService {
 
         long offset = offset(page, size);
 
-        access.requireActiveDoctor(actor);
+        encounterAccess.requireActiveDoctor(actor);
 
-        return page(diagnoses.codes(query.strip(), offset, size + 1), page, size);
+        return page(diagnosisRepository.codes(query.strip(), offset, size + 1), page, size);
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -268,7 +339,7 @@ public class ClinicalDocumentationService {
 
         Context scope = scope(id, authentication, false);
 
-        var rows = diagnoses.diagnoses(id, offset, size + 1);
+        var rows = diagnosisRepository.diagnoses(id, offset, size + 1);
 
         readAudit(
                 scope,
@@ -296,14 +367,15 @@ public class ClinicalDocumentationService {
         String description = request.clinicalDescription() == null
                 ? null
                 : safeContent(request.clinicalDescription()).strip();
+
         try {
-            var code = diagnoses.activeCodeForShare(request.diagnosisCodeId())
+            var code = diagnosisRepository.activeCodeForShare(request.diagnosisCodeId())
                     .orElseThrow(
                             () -> new BusinessException(
                                     ErrorCode.DIAGNOSIS_CODE_NOT_FOUND
                             )
                     );
-            var diagnosis = diagnoses.insert(
+            var diagnosis = diagnosisRepository.insert(
                             id,
                             scope.doctor(),
                             code,
@@ -318,7 +390,7 @@ public class ClinicalDocumentationService {
                             )
                     );
 
-            diagnoses.recordHistory(diagnosis, scope.actor());
+            diagnosisRepository.recordHistory(diagnosis, scope.actor());
 
             writeAudit(
                     scope,
@@ -336,8 +408,15 @@ public class ClinicalDocumentationService {
         }
     }
 
-    private void requireDraft(Context scope, UUID encounter, UUID noteId, String revision) {
-        Note note = documentation.note(encounter, noteId, scope.doctor(), true, true)
+    private void requireDraft(
+            Context scope,
+            UUID encounter,
+            UUID noteId,
+            String revision
+    ) {
+        Note note = clinicalDocumentationRepository.note(
+                        encounter, noteId, scope.doctor(), true, true
+                )
                 .filter(record -> record.authorDoctorId().equals(scope.doctor()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLINICAL_NOTE_NOT_FOUND));
 
@@ -346,12 +425,16 @@ public class ClinicalDocumentationService {
         }
     }
 
-    private Context scope(UUID id, JwtAuthenticationToken authentication, boolean write) {
+    private Context scope(
+            UUID id,
+            JwtAuthenticationToken authentication,
+            boolean write
+    ) {
         UUID actor = EncounterAccess.actorId(authentication);
 
         EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
 
-        UUID doctor = access.requireActiveDoctor(actor);
+        UUID doctor = encounterAccess.requireActiveDoctor(actor);
 
         try {
             return scopedEncounter(id, actor, doctor, write);
@@ -360,24 +443,33 @@ public class ClinicalDocumentationService {
         }
     }
 
-    private Context scopedEncounter(UUID id, UUID actor, UUID doctorId, boolean write) {
+    private Context scopedEncounter(
+            UUID id,
+            UUID actor,
+            UUID doctorId,
+            boolean write
+    ) {
         if (write) {
             jdbc.sql("select set_config('lock_timeout', '3s', true)").query(String.class).single();
         }
 
-        var encounter = (write ? encounters.findByIdForUpdate(id) : encounters.findById(id))
+        var encounter = (write
+                ? medicalEncounterRepository.findByIdForUpdate(id)
+                : medicalEncounterRepository.findById(id)
+        )
                 .filter(item -> item.getDoctor() != null && doctorId.equals(item.getDoctor().getId()))
                 .orElseThrow(ClinicalDocumentationService::notFound);
         UUID patientId = encounter.getPatient().getId();
-        Patient patient = (write ? patients.findByIdForUpdate(patientId) : patients.findById(patientId))
+        Patient patient = (write ? patientRepository.findByIdForUpdate(patientId) : patientRepository.findById(patientId))
                 .filter(item -> item.getDeletedAt() == null)
                 .orElseThrow(ClinicalDocumentationService::notFound);
-        Doctor doctor = (write ? doctors.findByIdForUpdate(doctorId) : doctors.findById(doctorId))
+        Doctor doctor = (write ? doctorRepository.findByIdForUpdate(doctorId) : doctorRepository.findById(doctorId))
                 .filter(item -> item.getDeletedAt() == null && actor.equals(item.getExternalUserId()))
                 .orElseThrow(ClinicalDocumentationService::notFound);
 
         if (write) {
-            eligibility.requiresEligibleDoctorProfile(doctor, LocalDate.now(clinicClock));
+            doctorEligibility.requiresEligibleDoctorProfile(doctor, LocalDate.now(clinicClock));
+
             if (encounter.getStatus() != EncounterStatus.IN_PROGRESS) {
                 throw new BusinessException(ErrorCode.CLINICAL_ENCOUNTER_NOT_IN_PROGRESS);
             }
@@ -398,7 +490,7 @@ public class ClinicalDocumentationService {
             UUID id, Instant occurredAt
     ) {
         try {
-            writes.saveAndFlush(ClinicalAuditLog.builder()
+            clinicalAuditLogRepository.saveAndFlush(ClinicalAuditLog.builder()
                     .patient(scope.patient()).actorUserId(scope.actor()).actorType(AuditActorType.USER)
                     .operation(operation).entityType(entity).entityId(id)
                     .correlationId(UUID.randomUUID()).occurredAt(occurredAt)
@@ -415,7 +507,8 @@ public class ClinicalDocumentationService {
             UUID id, String purpose
     ) {
         try {
-            reads.saveAndFlush(MedicalRecordAccessLog.builder()
+            medicalRecordAccessLogRepository.saveAndFlush(MedicalRecordAccessLog
+                    .builder()
                     .patient(scope.patient()).actorUserId(scope.actor()).actorType(AuditActorType.USER)
                     .operation(operation).entityType(entity).entityId(id).purposeCode(purpose)
                     .outcome(RecordAccessOutcome.ALLOWED).correlationId(UUID.randomUUID())
