@@ -3,7 +3,7 @@ package com.hospitalmanagement.hospital.encounter.controller;
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
-import com.hospitalmanagement.hospital.encounter.doctor.DoctorSelectionService;
+import com.hospitalmanagement.hospital.doctor.service.DoctorSelectionService;
 import com.hospitalmanagement.hospital.encounter.dto.request.RegisterEncounterRequest;
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterRegistrationResponse;
 import com.hospitalmanagement.hospital.encounter.registration.EncounterRegistrationService;

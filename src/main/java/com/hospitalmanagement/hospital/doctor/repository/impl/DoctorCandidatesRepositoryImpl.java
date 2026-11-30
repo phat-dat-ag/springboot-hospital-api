@@ -1,5 +1,7 @@
-package com.hospitalmanagement.hospital.encounter.doctor;
+package com.hospitalmanagement.hospital.doctor.repository.impl;
 
+import com.hospitalmanagement.hospital.doctor.dto.DoctorCandidate;
+import com.hospitalmanagement.hospital.doctor.repository.DoctorCandidatesRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -10,12 +12,18 @@ import java.util.UUID;
 
 @Repository
 @RequiredArgsConstructor
-public class DoctorCandidates {
-    private static final String DISPLAY_NAME = "concat_ws(' ', d.given_name, nullif(d.family_name, ''))";
+public class DoctorCandidatesRepositoryImpl implements DoctorCandidatesRepository {
+    private static final String DISPLAY_NAME =
+            "concat_ws(' ', d.given_name, nullif(d.family_name, ''))";
 
     private final JdbcClient jdbc;
 
-    public List<Candidate> scan(String name, UUID after, LocalDate date, int limit) {
+    public List<DoctorCandidate> findCandidatesByName(
+            String doctorName,
+            UUID cursorId,
+            LocalDate asOfDate,
+            int pageSize
+    ) {
         return jdbc.sql("""
                         SELECT d.id, d.external_user_id, %s AS display_name, s.name AS specialty
                         FROM doctors d
@@ -29,19 +37,16 @@ public class DoctorCandidates {
                         ORDER BY d.id
                         LIMIT :limit
                         """.formatted(DISPLAY_NAME, DISPLAY_NAME))
-                .param("date", date)
-                .param("after", after)
-                .param("name", name)
-                .param("limit", limit)
-                .query((row, index) -> new Candidate(
+                .param("date", asOfDate)
+                .param("after", cursorId)
+                .param("name", doctorName)
+                .param("limit", pageSize)
+                .query((row, index) -> new DoctorCandidate(
                         row.getObject("id", UUID.class),
                         row.getObject("external_user_id", UUID.class),
                         row.getString("display_name"),
                         row.getString("specialty")
                 ))
                 .list();
-    }
-
-    public record Candidate(UUID id, UUID accountId, String displayName, String specialty) {
     }
 }

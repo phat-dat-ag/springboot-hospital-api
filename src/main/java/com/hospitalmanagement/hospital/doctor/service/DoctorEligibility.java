@@ -1,10 +1,10 @@
-package com.hospitalmanagement.hospital.encounter.doctor;
+package com.hospitalmanagement.hospital.doctor.service;
 
 import com.hospitalmanagement.hospital.integration.user.client.UserServiceClient;
 import com.hospitalmanagement.hospital.common.enums.UserRoles;
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
-import com.hospitalmanagement.hospital.encounter.entity.Doctor;
+import com.hospitalmanagement.hospital.doctor.entity.Doctor;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

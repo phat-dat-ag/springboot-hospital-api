@@ -1,5 +1,6 @@
-package com.hospitalmanagement.hospital.encounter.doctor;
+package com.hospitalmanagement.hospital.doctor.service;
 
+import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,25 +15,37 @@ import java.util.UUID;
 public class DoctorSelectionService {
     public static final int CANDIDATE_LIMIT = 20;
 
-    private final DoctorCandidates candidates;
+    private final DoctorRepository doctorRepository;
     private final DoctorEligibility eligibility;
     private final Clock clinicClock;
 
     public Page search(String name, UUID after, int size) {
-        var window = candidates.scan(name.strip(), after, LocalDate.now(clinicClock),
-                CANDIDATE_LIMIT + 1);
+        var window = doctorRepository.findCandidatesByName(
+                name.strip(),
+                after,
+                LocalDate.now(clinicClock),
+                CANDIDATE_LIMIT + 1
+        );
         var items = new ArrayList<Item>(size);
         int evaluated = 0;
 
-        while (evaluated < Math.min(window.size(), CANDIDATE_LIMIT) && items.size() < size) {
+        while (evaluated < Math.min(window.size(), CANDIDATE_LIMIT)
+                && items.size() < size
+        ) {
             var candidate = window.get(evaluated++);
 
             if (eligibility.hasEligibleDoctorAccount(candidate.accountId())) {
-                items.add(new Item(candidate.id(), candidate.displayName(), candidate.specialty()));
+                items.add(new Item(
+                        candidate.id(),
+                        candidate.displayName(),
+                        candidate.specialty()
+                ));
             }
         }
 
-        UUID nextCursor = evaluated < window.size() ? window.get(evaluated - 1).id() : null;
+        UUID nextCursor = evaluated < window.size()
+                ? window.get(evaluated - 1).id()
+                : null;
 
         return new Page(List.copyOf(items), nextCursor);
     }

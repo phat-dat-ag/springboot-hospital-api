@@ -1,7 +1,8 @@
-package com.hospitalmanagement.hospital.encounter.repository;
+package com.hospitalmanagement.hospital.doctor.repository;
 
-import com.hospitalmanagement.hospital.encounter.entity.Doctor;
+import com.hospitalmanagement.hospital.doctor.entity.Doctor;
 
+import lombok.NonNull;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -12,8 +13,15 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface DoctorRepository extends JpaRepository<Doctor, UUID> {
-    @Query("select d.id from Doctor d where d.externalUserId = :account and d.deletedAt is null")
+public interface DoctorRepository
+        extends DoctorCandidatesRepository,
+        JpaRepository<@NonNull Doctor, @NonNull UUID> {
+
+    @Query(
+            "select d.id " +
+                    "from Doctor d " +
+                    "where d.externalUserId = :account and d.deletedAt is null"
+    )
     Optional<UUID> findActiveIdByAccount(@Param("account") UUID account);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
