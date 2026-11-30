@@ -8,7 +8,7 @@ import java.time.Clock;
 import java.time.ZoneId;
 
 @Configuration(proxyBeanMethods = false)
-public class EncounterWorkflowConfig {
+public class ClinicTimeConfig {
     @Bean
     public Clock clinicClock(
             @Value("${app.clinic.time-zone:Asia/Ho_Chi_Minh}")

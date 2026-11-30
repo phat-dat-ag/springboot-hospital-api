@@ -6,6 +6,8 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.FieldNameConstants;
 import org.hibernate.annotations.Immutable;
 
 import jakarta.persistence.Column;
@@ -19,11 +21,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "encounter_status_histories", schema = "public")
+@FieldNameConstants(innerTypeName = "Fields", level = AccessLevel.PUBLIC)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 @Immutable
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -31,28 +36,28 @@ public class EncounterStatusHistory {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)
-    private UUID id;
+    UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "encounter_id", nullable = false, updatable = false)
-    private MedicalEncounter encounter;
+    MedicalEncounter encounter;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "from_status", length = 20, updatable = false)
-    private EncounterStatus fromStatus;
+    EncounterStatus fromStatus;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "to_status", nullable = false, length = 20, updatable = false)
-    private EncounterStatus toStatus;
+    EncounterStatus toStatus;
 
     @Column(name = "actor_user_id", updatable = false)
-    private UUID actorUserId;
+    UUID actorUserId;
 
     @Column(name = "reason", updatable = false)
-    private String reason;
+    String reason;
 
     @Column(name = "occurred_at", nullable = false, updatable = false)
-    private Instant occurredAt;
+    Instant occurredAt;
 
     @Builder
     public EncounterStatusHistory(

@@ -48,15 +48,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class EncounterStatusServiceImpl implements EncounterStatusService {
-    private final MedicalEncounterRepository encounters;
-    private final PatientRepository patients;
-    private final DoctorRepository doctors;
-    private final EncounterStatusHistoryRepository histories;
-    private final ClinicalAuditLogRepository audits;
+    private final MedicalEncounterRepository medicalEncounterRepository;
+    private final PatientRepository patientRepository;
+    private final DoctorRepository doctorRepository;
+    private final EncounterStatusHistoryRepository encounterStatusHistoryRepository;
+    private final ClinicalAuditLogRepository clinicalAuditLogRepository;
     private final EntityManager entityManager;
     private final Clock clinicClock;
-    private final EncounterAccess access;
-    private final DoctorEligibility eligibility;
+    private final EncounterAccess encounterAccess;
+    private final DoctorEligibility doctorEligibility;
 
     @Override
     @Transactional
@@ -77,7 +77,7 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
         }
 
         UUID doctorId = switch (request.status()) {
-            case IN_PROGRESS, COMPLETED -> access.requireActiveDoctor(actor);
+            case IN_PROGRESS, COMPLETED -> encounterAccess.requireActiveDoctor(actor);
             default -> null;
         };
 
@@ -112,16 +112,17 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
 
         stage("lock.started", "encounter_lock");
 
-        MedicalEncounter encounter = encounters.findByIdForUpdate(id)
+        MedicalEncounter encounter = medicalEncounterRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> rejected(ErrorCode.ENCOUNTER_NOT_FOUND));
 
         if (doctorId != null && (encounter.getDoctor() == null
-                || !doctorId.equals(encounter.getDoctor().getId()))) {
+                || !doctorId.equals(encounter.getDoctor().getId()))
+        ) {
             throw rejected(ErrorCode.ENCOUNTER_NOT_FOUND);
         }
 
         // Fixed order: encounter -> patient -> doctor. No collection joins under lock.
-        Patient patient = patients.findByIdForUpdate(encounter.getPatient().getId())
+        Patient patient = patientRepository.findByIdForUpdate(encounter.getPatient().getId())
                 .orElseThrow(() -> rejected(ErrorCode.ENCOUNTER_PATIENT_INACTIVE));
 
         if (patient.getDeletedAt() != null) {
@@ -151,7 +152,7 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
         stage("validated", "transition_validation");
         encounter.changeStatus(request.status(), request.reason(), instant);
 
-        histories.save(EncounterStatusHistory.builder()
+        encounterStatusHistoryRepository.save(EncounterStatusHistory.builder()
                 .encounter(encounter)
                 .fromStatus(previous)
                 .toStatus(request.status())
@@ -161,7 +162,7 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
                 .build());
         stage("history.prepared", "history");
 
-        audits.save(ClinicalAuditLog.builder()
+        clinicalAuditLogRepository.save(ClinicalAuditLog.builder()
                 .patient(patient)
                 .actorUserId(actor)
                 .actorType(AuditActorType.USER)
@@ -190,7 +191,8 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
     }
 
     private void requireCompletionEvidence(
-            UUID id, MedicalEncounter encounter,
+            UUID id,
+            MedicalEncounter encounter,
             Instant instant
     ) {
         if (encounter.getStartedAt() == null
@@ -199,11 +201,11 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
             throw rejected(ErrorCode.ENCOUNTER_START_REQUIRED);
         }
 
-        if (!encounters.hasSignedAssessment(id)) {
+        if (!medicalEncounterRepository.hasSignedAssessment(id)) {
             throw rejected(ErrorCode.ENCOUNTER_SIGNED_ASSESSMENT_REQUIRED);
         }
 
-        if (encounters.countActivePrimaryDiagnoses(id) != 1) {
+        if (medicalEncounterRepository.countActivePrimaryDiagnoses(id) != 1) {
             throw rejected(ErrorCode.ENCOUNTER_PRIMARY_DIAGNOSIS_REQUIRED);
         }
 
@@ -220,20 +222,27 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
     }
 
     private void validateDoctor(UUID doctorId, UUID actor, Instant instant) {
-        Doctor doctor = doctors.findByIdForUpdate(doctorId)
+        Doctor doctor = doctorRepository.findByIdForUpdate(doctorId)
                 .orElseThrow(() -> rejected(ErrorCode.ENCOUNTER_NOT_FOUND));
 
-        if (doctor.getDeletedAt() != null || !actor.equals(doctor.getExternalUserId())) {
+        if (doctor.getDeletedAt() != null
+                || !actor.equals(doctor.getExternalUserId())
+        ) {
             throw rejected(ErrorCode.ENCOUNTER_NOT_FOUND);
         }
 
         LocalDate clinicDate = instant.atZone(clinicClock.getZone()).toLocalDate();
-        eligibility.requiresEligibleDoctorProfile(doctor, clinicDate);
+
+        doctorEligibility.requiresEligibleDoctorProfile(doctor, clinicDate);
     }
 
-    private void authorizeTarget(EncounterStatus target, JwtAuthenticationToken authentication) {
+    private void authorizeTarget(
+            EncounterStatus target,
+            JwtAuthenticationToken authentication
+    ) {
         if (!EncounterAccess.hasRole(authentication, "ROLE_STAFF")
-                && !EncounterAccess.hasRole(authentication, "ROLE_DOCTOR")) {
+                && !EncounterAccess.hasRole(authentication, "ROLE_DOCTOR")
+        ) {
             throw rejected(ErrorCode.ENCOUNTER_ACCESS_DENIED);
         }
 

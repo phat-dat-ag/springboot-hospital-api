@@ -1,5 +1,7 @@
-package com.hospitalmanagement.hospital.encounter.read;
+package com.hospitalmanagement.hospital.encounter.repository;
 
+import com.hospitalmanagement.hospital.encounter.dto.EncounterView;
+import com.hospitalmanagement.hospital.encounter.dto.HistoryCursor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -73,13 +75,23 @@ public class EncounterReadRepository {
     }
 
     public Optional<EncounterView> findDetails(UUID id, UUID doctor, UUID actor) {
-        return scoped("AND e.id = :id", doctor, actor, doctor == null, doctor != null)
+        return scoped(
+                "AND e.id = :id",
+                doctor,
+                actor,
+                doctor == null,
+                doctor != null
+        )
                 .param("id", id)
                 .query(EncounterReadRepository::map)
                 .optional();
     }
 
-    Optional<PatientHeader> patientWithCompletedVisit(UUID patient, UUID doctor, UUID actor) {
+    public Optional<PatientHeader> patientWithCompletedVisit(
+            UUID patient,
+            UUID doctor,
+            UUID actor
+    ) {
         return jdbc.sql("""
                         SELECT p.id, p.given_name, p.family_name
                         FROM patients p
@@ -92,48 +104,86 @@ public class EncounterReadRepository {
                         """)
                 .param("patient", patient).param("doctor", doctor).param("actor", actor)
                 .query((row, index) -> new PatientHeader(
-                        row.getObject("id", UUID.class), row.getString("given_name"),
-                        row.getString("family_name")))
+                        row.getObject("id", UUID.class),
+                        row.getString("given_name"),
+                        row.getString("family_name")
+                ))
                 .optional();
     }
 
-    List<Visit> visits(UUID patient, UUID doctor, UUID actor, HistoryCursor cursor, int limit) {
+    public List<Visit> visits(
+            UUID patient,
+            UUID doctor,
+            UUID actor,
+            HistoryCursor cursor,
+            int limit
+    ) {
         String boundary = cursor == null ? "" : "AND (e.created_at, e.id) < (:time, :cursorId)";
         var query = scoped("AND e.patient_id = :patient AND e.status = 'completed'\n"
                         + boundary + "\nORDER BY e.created_at DESC, e.id DESC LIMIT :limit",
-                doctor, actor, false)
-                .param("patient", patient).param("limit", limit);
+                doctor, actor, false
+        )
+                .param("patient", patient)
+                .param("limit", limit);
+
         if (cursor != null) {
-            query.param("time", cursor.utc()).param("cursorId", cursor.id());
+            query
+                    .param("time", cursor.utc())
+                    .param("cursorId", cursor.id());
         }
 
-        return query.query((row, index) -> new Visit(map(row, index), instant(row, "created_at")))
+        return query.query((row, index) -> new Visit(
+                        map(row, index),
+                        instant(row, "created_at")
+                ))
                 .list();
     }
 
-    List<StatusEvent> statusHistory(UUID encounter, HistoryCursor cursor, int limit) {
+    public List<StatusEvent> statusHistory(
+            UUID encounter,
+            HistoryCursor cursor,
+            int limit
+    ) {
         String boundary = cursor == null ? "" : "AND (occurred_at, id) > (:time, :cursorId)";
         var query = jdbc.sql("""
                         SELECT id, from_status, to_status, occurred_at
                         FROM encounter_status_histories WHERE encounter_id = :encounter
                         """ + boundary + "\nORDER BY occurred_at, id LIMIT :limit")
-                .param("encounter", encounter).param("limit", limit);
+                .param("encounter", encounter)
+                .param("limit", limit);
         if (cursor != null) {
-            query.param("time", cursor.utc()).param("cursorId", cursor.id());
+            query
+                    .param("time", cursor.utc())
+                    .param("cursorId", cursor.id());
         }
 
-        return query.query((row, index) -> new StatusEvent(row.getObject("id", UUID.class),
-                row.getString("from_status"), row.getString("to_status"),
-                instant(row, "occurred_at"))).list();
+        return query.query((row, index) -> new StatusEvent(
+                row.getObject("id", UUID.class),
+                row.getString("from_status"),
+                row.getString("to_status"),
+                instant(row, "occurred_at")
+        )).list();
     }
 
-    public record PatientHeader(UUID id, String givenName, String familyName) {
+    public record PatientHeader(
+            UUID id,
+            String givenName,
+            String familyName
+    ) {
     }
 
-    public record Visit(EncounterView encounter, Instant createdAt) {
+    public record Visit(
+            EncounterView encounter,
+            Instant createdAt
+    ) {
     }
 
-    public record StatusEvent(UUID id, String fromStatus, String toStatus, Instant occurredAt) {
+    public record StatusEvent(
+            UUID id,
+            String fromStatus,
+            String toStatus,
+            Instant occurredAt
+    ) {
     }
 
     private JdbcClient.StatementSpec scoped(
@@ -186,6 +236,7 @@ public class EncounterReadRepository {
 
     private static Instant instant(ResultSet row, String field) throws SQLException {
         OffsetDateTime value = row.getObject(field, OffsetDateTime.class);
+
         return value == null ? null : value.toInstant();
     }
 }

@@ -14,8 +14,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class EncounterAccess {
-    private final DoctorRepository doctors;
-    private final DoctorEligibility eligibility;
+    private final DoctorRepository doctorRepository;
+    private final DoctorEligibility doctorEligibility;
 
     public static UUID actorId(JwtAuthenticationToken authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
@@ -37,22 +37,28 @@ public class EncounterAccess {
         throw new BusinessException(ErrorCode.INVALID_ACTOR_ID);
     }
 
-    public static boolean hasRole(JwtAuthenticationToken authentication, String role) {
+    public static boolean hasRole(
+            JwtAuthenticationToken authentication,
+            String role
+    ) {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals(role));
     }
 
-    public static void requireRole(JwtAuthenticationToken authentication, String role) {
+    public static void requireRole(
+            JwtAuthenticationToken authentication,
+            String role
+    ) {
         if (!hasRole(authentication, role)) {
             throw new BusinessException(ErrorCode.ENCOUNTER_ACCESS_DENIED);
         }
     }
 
     public UUID requireActiveDoctor(UUID actor) {
-        UUID doctor = doctors.findActiveIdByAccount(actor)
+        UUID doctor = doctorRepository.findActiveIdByAccount(actor)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_ACCESS_DENIED));
 
-        if (!eligibility.hasEligibleDoctorAccount(actor)) {
+        if (!doctorEligibility.hasEligibleDoctorAccount(actor)) {
             throw new BusinessException(ErrorCode.ENCOUNTER_ACCESS_DENIED);
         }
 

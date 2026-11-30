@@ -3,7 +3,7 @@ package com.hospitalmanagement.hospital.encounter;
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.common.exception.UnreadableRequestDetails;
-import com.hospitalmanagement.hospital.encounter.controller.EncounterController;
+import com.hospitalmanagement.hospital.encounter.controller.EncounterStatusController;
 import com.hospitalmanagement.hospital.encounter.dto.request.ChangeEncounterStatusRequest;
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterStatusResponse;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
@@ -39,9 +39,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(EncounterController.class)
+@WebMvcTest(EncounterStatusController.class)
 @Import({UserSecurityConfig.class, JwtRoleConverter.class, UnreadableRequestDetails.class})
-class EncounterControllerTest {
+class EncounterStatusControllerTest {
     private static final UUID ID = UUID.randomUUID();
     private static final String PATH = "/api/v1/hospital/encounters/" + ID + "/status";
     private static final String ACTOR = UUID.randomUUID().toString();

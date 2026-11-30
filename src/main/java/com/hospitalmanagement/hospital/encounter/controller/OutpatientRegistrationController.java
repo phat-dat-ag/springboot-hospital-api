@@ -6,7 +6,7 @@ import com.hospitalmanagement.hospital.config.OpenApiConfig;
 import com.hospitalmanagement.hospital.doctor.service.DoctorSelectionService;
 import com.hospitalmanagement.hospital.encounter.dto.request.RegisterEncounterRequest;
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterRegistrationResponse;
-import com.hospitalmanagement.hospital.encounter.registration.EncounterRegistrationService;
+import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
