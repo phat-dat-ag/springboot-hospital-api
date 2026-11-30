@@ -1,4 +1,4 @@
-package com.hospitalmanagement.hospital.encounter.read;
+package com.hospitalmanagement.hospital.encounter.dto;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
@@ -9,11 +9,11 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
-record HistoryCursor(Instant time, UUID id) {
+public record HistoryCursor(Instant time, UUID id) {
     private static final Instant MIN = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant MAX = Instant.parse("9999-12-31T23:59:59.999999Z");
 
-    static HistoryCursor parse(String value) {
+    public static HistoryCursor parse(String value) {
         if (value == null) {
             return null;
         }
@@ -23,11 +23,16 @@ record HistoryCursor(Instant time, UUID id) {
         }
 
         String[] parts = value.split("~", -1);
+
         try {
             if (parts.length == 2) {
                 Instant time = Instant.parse(parts[0]);
                 UUID id = UUID.fromString(parts[1]);
-                if (id.toString().equals(parts[1]) && !time.isBefore(MIN) && !time.isAfter(MAX)) {
+
+                if (id.toString().equals(parts[1])
+                        && !time.isBefore(MIN)
+                        && !time.isAfter(MAX)
+                ) {
                     return new HistoryCursor(time, id);
                 }
             }
@@ -38,11 +43,11 @@ record HistoryCursor(Instant time, UUID id) {
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
 
-    OffsetDateTime utc() {
+    public OffsetDateTime utc() {
         return time.atOffset(ZoneOffset.UTC);
     }
 
-    String encode() {
+    public String encode() {
         return time + "~" + id;
     }
 }

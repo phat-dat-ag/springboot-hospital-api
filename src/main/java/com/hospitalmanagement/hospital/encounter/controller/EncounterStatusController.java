@@ -29,7 +29,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/hospital/encounters")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @RequiredArgsConstructor
-public class EncounterController extends BaseController {
+public class EncounterStatusController extends BaseController {
     private final EncounterStatusService encounters;
 
     @PatchMapping("/{id}/status")

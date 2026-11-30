@@ -1,14 +1,14 @@
-package com.hospitalmanagement.hospital.encounter.registration;
+package com.hospitalmanagement.hospital.encounter.repository;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
+import com.hospitalmanagement.hospital.encounter.dto.RegistrationCommand;
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterRegistrationResponse;
 import com.hospitalmanagement.hospital.encounter.entity.EncounterStatusHistory;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
-import com.hospitalmanagement.hospital.encounter.repository.EncounterStatusHistoryRepository;
-import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
+import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
 import com.hospitalmanagement.hospital.patient.entity.ClinicalAuditLog;
 import com.hospitalmanagement.hospital.patient.entity.Patient;
 import com.hospitalmanagement.hospital.patient.enums.AuditActorType;
@@ -37,15 +37,18 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class EncounterRegistrationStore {
     private final JdbcClient jdbc;
-    private final PatientRepository patients;
-    private final DoctorRepository doctors;
-    private final MedicalEncounterRepository encounters;
-    private final EncounterStatusHistoryRepository histories;
-    private final ClinicalAuditLogRepository audits;
-    private final DoctorEligibility eligibility;
+    private final PatientRepository patientRepository;
+    private final DoctorRepository doctorRepository;
+    private final MedicalEncounterRepository medicalEncounterRepository;
+    private final EncounterStatusHistoryRepository encounterStatusHistoryRepository;
+    private final ClinicalAuditLogRepository clinicalAuditLogRepository;
+    private final DoctorEligibility doctorEligibility;
     private final Clock clinicClock;
 
-    Optional<EncounterRegistrationResponse> replay(RegistrationCommand command, byte[] digest) {
+    public Optional<EncounterRegistrationResponse> replay(
+            RegistrationCommand command,
+            byte[] digest
+    ) {
         return jdbc.sql("""
                         SELECT k.request_digest, e.id, e.encounter_number, e.patient_id, e.doctor_id,
                                e.scheduled_at, e.created_at, p.deleted_at
@@ -86,14 +89,14 @@ public class EncounterRegistrationStore {
             );
         }
 
-        Patient patient = patients.findByIdForUpdate(command.patientId())
+        Patient patient = patientRepository.findByIdForUpdate(command.patientId())
                 .filter(candidate -> candidate.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        var doctor = doctors.findByIdForUpdate(command.doctorId())
+        var doctor = doctorRepository.findByIdForUpdate(command.doctorId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
         LocalDate today = LocalDate.now(clinicClock);
-        eligibility.requiresEligibleDoctorProfile(doctor, today);
+        doctorEligibility.requiresEligibleDoctorProfile(doctor, today);
 
         if (!verifiedAccount.equals(doctor.getExternalUserId())) {
             throw new BusinessException(ErrorCode.ENCOUNTER_DOCTOR_UNAVAILABLE);
@@ -116,7 +119,11 @@ public class EncounterRegistrationStore {
         return new EncounterRegistrationService.Result(encounter, false);
     }
 
-    private boolean claim(RegistrationCommand command, byte[] digest, UUID encounterId) {
+    private boolean claim(
+            RegistrationCommand command,
+            byte[] digest,
+            UUID encounterId
+    ) {
         return jdbc.sql("""
                         INSERT INTO encounter_registration_keys (
                             actor_user_id, idempotency_key, request_digest, encounter_id
@@ -177,14 +184,14 @@ public class EncounterRegistrationStore {
             Patient patient,
             EncounterRegistrationResponse encounter
     ) {
-        histories.saveAndFlush(EncounterStatusHistory.builder()
-                .encounter(encounters.getReferenceById(encounter.id()))
+        encounterStatusHistoryRepository.saveAndFlush(EncounterStatusHistory.builder()
+                .encounter(medicalEncounterRepository.getReferenceById(encounter.id()))
                 .toStatus(EncounterStatus.SCHEDULED)
                 .actorUserId(command.actorId())
                 .occurredAt(encounter.createdAt())
                 .build());
 
-        audits.saveAndFlush(ClinicalAuditLog.builder()
+        clinicalAuditLogRepository.saveAndFlush(ClinicalAuditLog.builder()
                 .patient(patient)
                 .actorUserId(command.actorId())
                 .actorType(AuditActorType.USER)

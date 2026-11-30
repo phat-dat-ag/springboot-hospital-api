@@ -4,7 +4,7 @@ import com.hospitalmanagement.hospital.integration.user.client.UserServiceClient
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.encounter.dto.request.RegisterEncounterRequest;
-import com.hospitalmanagement.hospital.encounter.registration.EncounterRegistrationService;
+import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

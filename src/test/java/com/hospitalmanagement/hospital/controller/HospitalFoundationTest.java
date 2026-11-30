@@ -4,11 +4,11 @@ import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDoc
 import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
 import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
 import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
-import com.hospitalmanagement.hospital.encounter.read.EncounterReadRepository;
-import com.hospitalmanagement.hospital.encounter.read.EncounterReadService;
-import com.hospitalmanagement.hospital.encounter.registration.EncounterRegistrationService;
+import com.hospitalmanagement.hospital.encounter.repository.EncounterReadRepository;
+import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
+import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
-import com.hospitalmanagement.hospital.encounter.registration.EncounterRegistrationStore;
+import com.hospitalmanagement.hospital.encounter.repository.EncounterRegistrationStore;
 import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
 import com.hospitalmanagement.hospital.patient.service.PatientDemographicsService;
 import com.hospitalmanagement.hospital.patient.service.PatientSearchService;

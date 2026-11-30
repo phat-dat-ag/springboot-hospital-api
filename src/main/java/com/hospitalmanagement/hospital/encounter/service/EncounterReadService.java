@@ -1,9 +1,11 @@
-package com.hospitalmanagement.hospital.encounter.read;
+package com.hospitalmanagement.hospital.encounter.service;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
+import com.hospitalmanagement.hospital.encounter.dto.EncounterView;
+import com.hospitalmanagement.hospital.encounter.dto.HistoryCursor;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
-import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
+import com.hospitalmanagement.hospital.encounter.repository.EncounterReadRepository;
 import com.hospitalmanagement.hospital.patient.entity.MedicalRecordAccessLog;
 import com.hospitalmanagement.hospital.patient.enums.AuditActorType;
 import com.hospitalmanagement.hospital.patient.enums.RecordAccessOperation;
@@ -30,10 +32,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class EncounterReadService {
-    private final EncounterReadRepository encounters;
-    private final EncounterAccess access;
-    private final MedicalRecordAccessLogRepository audit;
-    private final PatientRepository patients;
+    private final EncounterReadRepository encounterReadRepository;
+    private final EncounterAccess encounterAccess;
+    private final MedicalRecordAccessLogRepository medicalRecordAccessLogRepository;
+    private final PatientRepository patientRepository;
     private final Clock clinicClock;
 
     @Transactional
@@ -46,25 +48,43 @@ public class EncounterReadService {
             JwtAuthenticationToken authentication
     ) {
         UUID actor = EncounterAccess.actorId(authentication);
-        EncounterAccess.requireRole(authentication, assigned ? "ROLE_DOCTOR" : "ROLE_STAFF");
-        LocalDate date = requestedDate == null ? LocalDate.now(clinicClock) : requestedDate;
+        EncounterAccess.requireRole(
+                authentication,
+                assigned ? "ROLE_DOCTOR" : "ROLE_STAFF"
+        );
+        LocalDate date = requestedDate == null
+                ? LocalDate.now(clinicClock)
+                : requestedDate;
 
-        if (date.getYear() < 1 || date.getYear() > 9999 || page < 0 || size < 1 || size > 50) {
+        if (date.getYear() < 1
+                || date.getYear() > 9999
+                || page < 0
+                || size < 1
+                || size > 50
+        ) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
 
         List<String> statuses = statuses(status, assigned);
-        UUID doctor = assigned ? access.requireActiveDoctor(actor) : null;
+
+        UUID doctor = assigned
+                ? encounterAccess.requireActiveDoctor(actor)
+                : null;
+
         var zone = clinicClock.getZone();
-        var rows = encounters.queue(
+        var rows = encounterReadRepository.queue(
                 date.atStartOfDay(zone).toOffsetDateTime(),
                 date.plusDays(1).atStartOfDay(zone).toOffsetDateTime(),
                 statuses, (long) page * size, size + 1, doctor, actor
         );
 
         var items = List.copyOf(rows.subList(0, Math.min(rows.size(), size)));
-        recordAccess(items, actor, RecordAccessOperation.SEARCH,
-                assigned ? "assigned_encounter_queue" : "reception_encounter_queue");
+        recordAccess(
+                items,
+                actor,
+                RecordAccessOperation.SEARCH,
+                assigned ? "assigned_encounter_queue" : "reception_encounter_queue"
+        );
 
         return new Page(date, page, size, rows.size() > size, items);
     }
@@ -76,12 +96,19 @@ public class EncounterReadService {
 
         if (!EncounterAccess.hasRole(authentication, "ROLE_STAFF")) {
             EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
-            doctor = access.requireActiveDoctor(actor);
+
+            doctor = encounterAccess.requireActiveDoctor(actor);
         }
 
-        var encounter = encounters.findDetails(id, doctor, actor)
+        var encounter = encounterReadRepository.findDetails(id, doctor, actor)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
-        recordAccess(List.of(encounter), actor, RecordAccessOperation.VIEW, "encounter_workflow_view");
+
+        recordAccess(
+                List.of(encounter),
+                actor,
+                RecordAccessOperation.VIEW,
+                "encounter_workflow_view"
+        );
 
         return encounter;
     }
@@ -96,11 +123,11 @@ public class EncounterReadService {
         UUID actor = EncounterAccess.actorId(authentication);
         EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
         HistoryCursor boundary = pageBoundary(cursor, size);
-        UUID doctor = access.requireActiveDoctor(actor);
+        UUID doctor = encounterAccess.requireActiveDoctor(actor);
 
-        var header = encounters.patientWithCompletedVisit(patient, doctor, actor)
+        var header = encounterReadRepository.patientWithCompletedVisit(patient, doctor, actor)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        var rows = encounters.visits(patient, doctor, actor, boundary, size + 1);
+        var rows = encounterReadRepository.visits(patient, doctor, actor, boundary, size + 1);
         var items = List.copyOf(rows.subList(0, Math.min(rows.size(), size)));
         var events = new ArrayList<MedicalRecordAccessLog>();
 
@@ -128,6 +155,7 @@ public class EncounterReadService {
         saveAccess(events);
 
         String next = null;
+
         if (rows.size() > size) {
             var last = items.get(size - 1);
 
@@ -150,15 +178,16 @@ public class EncounterReadService {
         UUID actor = EncounterAccess.actorId(authentication);
         EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
         HistoryCursor boundary = pageBoundary(cursor, size);
-        UUID doctor = access.requireActiveDoctor(actor);
+        UUID doctor = encounterAccess.requireActiveDoctor(actor);
 
-        var encounter = encounters.find(id, doctor, actor)
+        var encounter = encounterReadRepository.find(id, doctor, actor)
                 .orElseThrow(() -> new BusinessException(
                                 ErrorCode.ENCOUNTER_NOT_FOUND
                         )
                 );
-        var rows = encounters.statusHistory(id, boundary, size + 1);
+        var rows = encounterReadRepository.statusHistory(id, boundary, size + 1);
         var items = List.copyOf(rows.subList(0, Math.min(rows.size(), size)));
+
         recordAccess(
                 List.of(encounter),
                 actor,
@@ -167,6 +196,7 @@ public class EncounterReadService {
         );
 
         String next = null;
+
         if (rows.size() > size) {
             var last = items.get(size - 1);
             next = new HistoryCursor(last.occurredAt(), last.id()).encode();
@@ -231,7 +261,7 @@ public class EncounterReadService {
             UUID correlation
     ) {
         return MedicalRecordAccessLog.builder()
-                .patient(patients.getReferenceById(patient))
+                .patient(patientRepository.getReferenceById(patient))
                 .actorUserId(actor)
                 .actorType(AuditActorType.USER)
                 .operation(operation)
@@ -245,7 +275,7 @@ public class EncounterReadService {
 
     private void saveAccess(List<MedicalRecordAccessLog> events) {
         try {
-            audit.saveAllAndFlush(events);
+            medicalRecordAccessLogRepository.saveAllAndFlush(events);
         } catch (DataAccessException failure) {
             log.atError()
                     .addKeyValue("event", "encounter.access_log.failed")

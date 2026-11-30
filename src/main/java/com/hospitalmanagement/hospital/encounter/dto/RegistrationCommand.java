@@ -1,4 +1,4 @@
-package com.hospitalmanagement.hospital.encounter.registration;
+package com.hospitalmanagement.hospital.encounter.dto;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
@@ -12,7 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-record RegistrationCommand(
+public record RegistrationCommand(
         UUID actorId,
         String key,
         UUID patientId,
@@ -22,9 +22,15 @@ record RegistrationCommand(
 ) {
     private static final Pattern KEY_FORMAT = Pattern.compile("[A-Za-z0-9._~-]{1,128}");
 
-    static RegistrationCommand from(String subject, String key, RegisterEncounterRequest request) {
-        if (key == null || !KEY_FORMAT.matcher(key).matches()
-                || request.chiefComplaint().indexOf(0) >= 0) {
+    public static RegistrationCommand from(
+            String subject,
+            String key,
+            RegisterEncounterRequest request
+    ) {
+        if (key == null
+                || !KEY_FORMAT.matcher(key).matches()
+                || request.chiefComplaint().indexOf(0) >= 0
+        ) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
 
@@ -40,7 +46,7 @@ record RegistrationCommand(
         );
     }
 
-    byte[] fingerprint() {
+    public byte[] fingerprint() {
         String canonical = "v1\n" + patientId + "\n" + doctorId + "\n"
                 + (requestedAt == null ? "walk-in" : requestedAt) + "\n" + chiefComplaint;
 

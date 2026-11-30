@@ -10,9 +10,16 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record RegisterEncounterRequest(
-        @NotNull UUID patientId,
-        @NotNull UUID doctorId,
-        @NotBlank @Size(max = 2000) String chiefComplaint,
+        @NotNull
+        UUID patientId,
+
+        @NotNull
+        UUID doctorId,
+
+        @NotBlank
+        @Size(max = 2000)
+        String chiefComplaint,
+
         Instant scheduledAt
 ) {
     @JsonAnySetter

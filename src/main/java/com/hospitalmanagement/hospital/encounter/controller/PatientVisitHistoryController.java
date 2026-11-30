@@ -3,8 +3,8 @@ package com.hospitalmanagement.hospital.encounter.controller;
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
-import com.hospitalmanagement.hospital.encounter.read.EncounterReadService;
-import com.hospitalmanagement.hospital.encounter.read.EncounterReadService.PatientHistory;
+import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
+import com.hospitalmanagement.hospital.encounter.service.EncounterReadService.PatientHistory;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

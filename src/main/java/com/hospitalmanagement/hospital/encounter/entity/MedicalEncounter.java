@@ -19,44 +19,52 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.FieldNameConstants;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "medical_encounters", schema = "public")
+@FieldNameConstants(innerTypeName = "Fields", level = AccessLevel.PUBLIC)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MedicalEncounter extends TimestampedEntity {
     @Id
     @Column(name = "id", nullable = false, updatable = false)
-    private UUID id;
+    UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false, updatable = false)
-    private Patient patient;
+    Patient patient;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "doctor_id", updatable = false)
-    private Doctor doctor;
+    Doctor doctor;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
-    private EncounterStatus status;
+    EncounterStatus status;
 
     @Column(name = "started_at")
-    private Instant startedAt;
+    Instant startedAt;
 
     @Column(name = "ended_at")
-    private Instant endedAt;
+    Instant endedAt;
 
     @Column(name = "cancellation_reason")
-    private String cancellationReason;
+    String cancellationReason;
 
     @Column(name = "clinical_conclusion", length = 4000)
-    private String clinicalConclusion;
+    String clinicalConclusion;
 
-    public void changeStatus(EncounterStatus target, String reason, Instant instant) {
+    public void changeStatus(
+            EncounterStatus target,
+            String reason,
+            Instant instant
+    ) {
         if (!EncounterTransitions.allows(status, target)) {
             throw new IllegalArgumentException("Unsupported encounter transition");
         }
