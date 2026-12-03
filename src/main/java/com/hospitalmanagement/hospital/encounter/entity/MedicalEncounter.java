@@ -36,6 +36,12 @@ public class MedicalEncounter extends TimestampedEntity {
     @Column(name = "id", nullable = false, updatable = false)
     UUID id;
 
+    @Column(name = "visit_id", nullable = false, insertable = false, updatable = false)
+    UUID visitId;
+
+    @Column(name = "room_id", insertable = false, updatable = false)
+    UUID roomId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false, updatable = false)
     Patient patient;

@@ -33,7 +33,7 @@ public class EncounterReadRepository {
             FROM medical_encounters e
             JOIN patients p ON p.id = e.patient_id AND p.deleted_at IS NULL
             LEFT JOIN doctors d ON d.id = e.doctor_id
-            WHERE true
+            WHERE e.room_id IS NULL
             """;
     private static final String DOCTOR_SCOPE = """
             AND e.doctor_id = :doctor AND d.external_user_id = :actor
@@ -98,6 +98,7 @@ public class EncounterReadRepository {
                         WHERE p.id = :patient AND p.deleted_at IS NULL AND EXISTS (
                             SELECT 1 FROM medical_encounters e JOIN doctors d ON d.id = e.doctor_id
                             WHERE e.patient_id = p.id AND e.status = 'completed'
+                              AND e.room_id IS NULL
                               AND e.doctor_id = :doctor AND d.external_user_id = :actor
                               AND d.deleted_at IS NULL
                         )

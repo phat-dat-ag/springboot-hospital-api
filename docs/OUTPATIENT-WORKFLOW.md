@@ -1,6 +1,6 @@
 # Outpatient workflow and API index
 
-The current backend runs an outpatient encounter with one assigned doctor. STAFF handles check-in and reception. The assigned DOCTOR starts care, records clinical information, and finalizes the encounter. Read scope and write eligibility are separate checks. See [development and troubleshooting](DEVELOPMENT.md#authentication-and-user-lookup-failures) for dependency failures and the [database reference](DATABASE.md) for ownership and constraints.
+The current HTTP workflow runs an outpatient encounter with one assigned doctor. STAFF handles check-in and reception. The assigned DOCTOR starts care, records clinical information, and completes the encounter. Read scope and write eligibility are separate checks. Phase 0 links these encounters to compatibility visits and provides the [multi-room database foundation](OUTPATIENT-DATA-MODEL.md). See [development and troubleshooting](DEVELOPMENT.md#authentication-and-user-lookup-failures) for dependency failures.
 
 ## Integrate with the current API
 
@@ -44,9 +44,7 @@ Use an isolated environment. Start with current STAFF and DOCTOR accounts, a loc
 
 The planned frontend is Next.js. The existing API supports check-in, an encounter with one assigned doctor, charting within that encounter, a final conclusion, and completion by the assigned doctor. The flow above can guide integration with those features. Browser deployment, cross-origin access, and how the frontend stores or refreshes tokens still need a deployment decision and verification.
 
-The product direction is one hospital visit with care across multiple clinics. Each clinic should update the chart and be identifiable on its prescriptions. The last clinic should finalize the visit with a final clinical conclusion, and hospital charges should be available. This checkout has no clinic routing or handoff workflow, clinic-attributed prescription API, clinic-scoped chart policy, or hospital charge API. Existing prescription tables do not expose clinical prescribing through HTTP.
-
-Open decisions include how a visit is subdivided, who can refer or accept a transfer, how clinics share or edit prior entries, which clinic can finalize, how earlier clinic work affects finalization, what permits reopening, and how prescription provenance is recorded. Charging still needs product decisions on pricing, adjustments, coverage, payment, and reconciliation. This direction does not define endpoints, permissions, or a schema.
+The database supports multiple room registrations in one visit, independent queues, room-level findings and prescriptions, ancillary authorization, clinical finalization, cashier reconciliation, and separate pharmacy sales. The [backend handoff](OUTPATIENT-DATA-MODEL.md#backend-handoff) lists the workflow APIs and policy decisions for later phases.
 
 ## Design and verification history
 
