@@ -1,4 +1,4 @@
-﻿# P05 diagnosis catalog and encounter diagnosis recording
+# P05 diagnosis catalog and encounter diagnosis recording
 
 All routes require a current DOCTOR bearer and an active linked doctor
 profile. Encounter operations also require current assignment. Successful
@@ -26,12 +26,11 @@ The doctor and diagnosis timestamp are assigned by the service and database.
 The description is optional and limited to 2,000 characters. Primary defaults
 to false. The diagnosis, initial history and write audit commit atomically.
 The existing database indexes enforce one active primary and one active
-instance of the same code per encounter. A duplicate returns 409.
+instance of the same code per encounter. A duplicate returns `409 ENCOUNTER_DIAGNOSIS_CONFLICT`.
 
 Other roles receive 403. A doctor outside the assignment receives 404,
 as does a request for a missing or inactive catalog entry. A write outside
-IN_PROGRESS returns 409. A failed required audit withholds data or rolls
-back the write.
+`in_progress` returns `409 CLINICAL_ENCOUNTER_NOT_IN_PROGRESS`. An unavailable catalog entry returns `DIAGNOSIS_CODE_NOT_FOUND`. A failed required audit withholds data or rolls back the write. See [User lookup failures](DEVELOPMENT.md#authentication-and-user-lookup-failures).
 
 To test with Swagger, use an existing approved catalog entry or an authorized
 synthetic fixture in an isolated database. The public API has no catalog
@@ -43,7 +42,7 @@ In Hospital Swagger, select PUT /api/v1/hospital/encounters/{id}/conclusion
 with the assigned DOCTOR token. Use an in-progress encounter.
 
 ~~~json
-{"conclusion":"Kết luận tổng hợp của lần khám thử nghiệm."}
+{"conclusion":"Synthetic visit concluded."}
 ~~~
 
 The field is required, nonblank, and limited to 4,000 characters. The server

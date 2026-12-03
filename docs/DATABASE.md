@@ -1,42 +1,14 @@
 # Hospital / Clinical PostgreSQL database reference
 
-This is the separate database design and relationship reference for the Hospital
-module's Clinical schema. The database is `clinical_db`, using PostgreSQL 17.6
-and the `public` schema. There are **29 tables**, plus Flyway's own
-`flyway_schema_history` table. Patient registration and search now map the patient,
-contact, audit and access-log subset; see [registration](API1-PATIENT-REGISTRATION.md)
-and [search](API2-PATIENT-SEARCH.md). The
-[encounter status workflow](API3-ENCOUNTER-STATUS.md) also maps encounters, status
-history and a read subset of doctors. It uses row locks and atomic history/audit
-events without changing V1–V9. Audit events may supply a shared workflow instant;
-omitted timestamps still use now(), including patient registration. Other
-clinical features remain future work.
-Repository findings below describe the earlier
-database-first phase.
+Hospital owns the PostgreSQL database `clinical_db` in the `public` schema (PostgreSQL 17.6 in Compose). The root SQL defines **29 application tables**, plus Flyway's `flyway_schema_history`.
 
-## Repository findings and deployment identity
+## Ownership and current API coverage
 
-The root Maven reactor contains User and `springboot-hospital-api`. The intended
-`springboot-clinical-api` module does not yet exist. The actual artifact/application
-is `hospital-api`, with Java package `com.hospitalmanagement.hospital`, rather than
-the planned `com.hospitalmanagement.clinical`. This task keeps those intermediate
-names, Docker service names and existing security/observability identities intact.
-The Hospital directory is itself a Git submodule with a legacy Learning remote;
-its HEAD/reference and remote were not changed.
+User owns account UUIDs, activation, and roles in MySQL. Hospital owns doctor profile UUIDs, licenses, specialties, patient charts, and encounter assignments. `doctors.external_user_id` is an optional unique User account UUID. Doctor selection requires a link, and authenticated doctor actions resolve the JWT subject through it. `medical_encounters.doctor_id` references the local `doctors.id`. There is no cross-database foreign key. Patient registration can create a chart without a User account; the optional patient linkage does not enable patient self-service.
 
-User remains in its independent MySQL database. Patient/doctor/actor user UUIDs
-are external identifiers and never foreign keys to User tables. JWKS is read-only.
+The [current outpatient API](OUTPATIENT-WORKFLOW.md#integrate-with-the-current-api) uses patient/contact data, doctor/specialty selection, encounters, vital signs, clinical notes, diagnosis codes and diagnoses, audit/access logs, and replay keys. The conclusion is a field on the encounter. Migrations also define patient allergies and medical histories, follow-up, laboratory, prescriptions and medications, and attachments. Those tables have no corresponding current Hospital API workflow. Current encounters have one assigned doctor and lack clinic handoff and billing structures.
 
-Inspection found an empty Clinical migration directory (only `.gitkeep`), no
-clinical entities and an opt-in PostgreSQL application startup test. The module
-already declares Spring Boot 4.1.2's Flyway starter, PostgreSQL Flyway support,
-PostgreSQL JDBC and Spring Data JPA. No dependency replacement was needed.
-Spring and Compose now explicitly select the public Flyway schema and disable
-automatic baselining. Maven retains Spring Boot's existing application-property
-filtering while copying migration SQL without filtering.
-Hibernate `validate`, `spring.sql.init.mode=never`, and Flyway validation/clean
-protection were already configured. With no entity mappings yet, Hibernate
-validation alone does not validate these 28 tables.
+Hibernate uses `validate` for its mapped entities. SQL also supports JDBC queries and fields outside those mappings. See the [database test guide](DEVELOPMENT.md#tests-and-what-they-establish) for schema coverage.
 
 ## Migration source and ordering
 
@@ -60,10 +32,7 @@ read-only. SQL is not duplicated under `src/main/resources`.
 | 11 | [V11__encounter_clinical_conclusion.sql](../../db/migration/hospital/V11__encounter_clinical_conclusion.sql) | Nullable medical_encounters.clinical_conclusion varchar(4000), with a nonblank check |
 
 PostgreSQL 17 supplies `gen_random_uuid()` natively, so no extension installation
-or extension privilege is necessary. These are a fresh baseline for the previously
-empty migration source. No deployed migration has been rewritten. Once applied
-outside disposable verification databases, preserve these files and add V10+
-for subsequent changes. No baseline-on-migrate, clean, schema reset or seed data.
+or extension privilege is necessary. Preserve applied migration files and use the next unused sequential version (V12 after V11) for subsequent changes. Flyway baseline-on-migrate and clean are disabled. The SQL contains no demo fixtures.
 
 ## Table overview and timestamp policy
 
@@ -87,6 +56,7 @@ values yet. Measurements and quantities use exact numeric types.
 | [doctor_specialties](#doctor-specialties) | Many-to-many doctor/specialty membership. Deactivate a membership instead of deleting it; only active memberships may be primary. | now() | DB trigger | No deletion; explicit lifecycle |
 | [doctors](#doctors) | Professional profile with optional external identity. License uniqueness includes the issuing authority and is retained after soft deletion. | now() | DB trigger | Nullable soft delete |
 | [encounter_diagnoses](#encounter-diagnoses) | Encounter diagnosis assertions and clinical descriptions. A partial unique index permits at most one active primary diagnosis per encounter. | now() | DB trigger | No deletion; explicit lifecycle |
+| [encounter_registration_keys](#encounter-registration-keys) | Durable actor-scoped registration replay store. | now() | — | No service cleanup |
 | [encounter_status_histories](#encounter-status-histories) | Append-only encounter status events with actor and reason. The service must write an event atomically with each status change. | —; occurred_at event | —; append-only | No deletion; append-only |
 | [follow_up_plans](#follow-up-plans) | Encounter recommendations with optional responsible doctor and due date. Multiple plans per encounter are allowed. | now() | DB trigger | No deletion; explicit lifecycle |
 | [lab_order_items](#lab-order-items) | Numbered tests in an order. The same catalog test may be repeated with a different item number. Specimen and collection metadata belong here. | now() | DB trigger | No deletion; explicit lifecycle |
@@ -118,7 +88,7 @@ historical timestamps for controlled imports; both must be finite and updated_at
 must be at least created_at. Event histories/audit instead have only finite
 `occurred_at NOT NULL DEFAULT now()`; updates/deletes/truncates are rejected.
 
-All 28 tables reject DELETE and TRUNCATE. Even draft clinical rows are retained:
+V9 protects the 28 tables then in scope against DELETE and TRUNCATE. V10 creates the replay key table with its own constraints. Even draft clinical rows are retained:
 use cancellation/error statuses; use is_active=false for doctor-specialty membership
 (after clearing is_primary). Soft deletion is available only for the nine listed
 profile/catalog/attachment tables and must be finite and at least created_at.
@@ -541,6 +511,10 @@ as described above.
 
 **Additional query indexes:** `ix_diagnoses_code`, `ix_diagnoses_doctor`, `ix_diagnoses_encounter_status`.
 
+### encounter-registration-keys
+
+V10 stores an actor UUID, idempotency key, 32-byte request digest, encounter UUID and creation instant. The composite primary key is `(actor_user_id, idempotency_key)`. `encounter_id` is unique and references `medical_encounters` with a deferred foreign key. The service claims the key before inserting the encounter and commits both in the same transaction. See [registration replay](API5-OUTPATIENT-REGISTRATION.md).
+
 ### encounter-status-histories
 
 **Table:** `encounter_status_histories`. Append-only encounter status events with actor and reason. The service must write an event atomically with each status change.
@@ -782,6 +756,7 @@ as described above.
 | `started_at` | timestamptz | Yes | Event instant; finite when present. |
 | `ended_at` | timestamptz | Yes | Event instant; finite when present. |
 | `chief_complaint` | text | Yes | Chief complaint. |
+| `clinical_conclusion` | varchar(4000) | Yes | V11 adds the independently stored, nonblank-when-present conclusion. Current completion requires it. |
 | `cancellation_reason` | text | Yes | Cancellation reason. |
 | `correction_reason` | text | Yes | Reason for an explicit correction/error/supersession operation. |
 | `created_at` | timestamptz | No | Insertion timestamp; defaults to now(); preserved on UPDATE. |
@@ -1109,113 +1084,15 @@ as described above.
 
 ## Configuration and running migrations
 
-Root `.env` and `.env.example` now contain:
-
-```dotenv
-POSTGRES_DB=clinical_db
-HOSPITAL_API_MIGRATION_PATH=./db/migration/hospital
-```
-
-Existing `POSTGRES_USER` and `POSTGRES_PASSWORD` values were retained and are
-not reproduced in this document. The module's example datasource URL is
-`jdbc:postgresql://localhost:5432/clinical_db`. Compose constructs the equivalent
-container URL from POSTGRES_DB and passes the PostgreSQL user/password. Spring
-still requires datasource credentials from environment variables, with no secret
-defaults.
-
-Compose startup order is PostgreSQL health → clinical-database-init →
-flyway-postgres → hospital-api. The new psql initialization job only creates a
-missing selected database. It never drops, resets or changes an existing
-database. This matters for old volumes: POSTGRES_DB initializes a fresh volume
-but does not create a newly named database in an existing one. The initializer
-connects to the maintenance database using the existing configured role, which
-needs CREATEDB. The statement quotes the database name as an SQL identifier.
-
-**An existing volume must still match POSTGRES_USER/POSTGRES_PASSWORD.** Changing
-these environment values does not rotate existing role credentials. If a
-nonempty clinical_db has unrelated tables or a different migration history,
-review it before applying; do not enable automatic baseline or clean. No runtime
-migration was applied to the developer's Compose environment during this task.
-
-From repository root:
-
-```powershell
-docker compose config --quiet
-docker compose up -d --build
-docker compose logs clinical-database-init flyway-postgres
-```
-
-The existing APIs, observability stack and JWKS retain their original Compose
-names. The Hospital Docker build context now points at the root so the jar can
-include the shared migration source; its COPY instructions select only Hospital
-source/build files and the Hospital migrations. A root .dockerignore allowlist
-excludes other services, local env files, keys and build output from the context.
-No other service source or keys are copied. When building directly, use:
-
-```powershell
-docker build -f springboot-hospital-api/Dockerfile .
-```
-
-For an installed Flyway CLI, with connection variables already supplied:
-
-```powershell
-$env:FLYWAY_URL = 'jdbc:postgresql://localhost:5432/clinical_db'
-$env:FLYWAY_USER = $env:SPRING_DATASOURCE_USERNAME
-$env:FLYWAY_PASSWORD = $env:SPRING_DATASOURCE_PASSWORD
-flyway -locations=filesystem:db/migration/hospital -cleanDisabled=true -baselineOnMigrate=false migrate
-flyway -locations=filesystem:db/migration/hospital validate
-```
-
-The database must exist before direct CLI/Spring startup. Spring automatically
-runs the packaged migrations when given its required datasource and existing
-security configuration. Build through the root checkout so Maven can read
-`../db/migration/hospital`; an isolated checkout of only the Hospital submodule
-does not contain this root-owned migration source.
+Follow [root setup](../../README.md#getting-started) and [migration ownership and startup](../../db/README.md) from the integration checkout, or open the [integration repository](https://github.com/phat-dat-ag/springboot-project) when viewing Hospital standalone. For a host run with a precreated database, inject the datasource variables listed in [development setup](DEVELOPMENT.md#local-setup). Hospital's build needs the root SQL to package migrations.
 
 ## Database-focused verification
 
-New test files:
-
-- [ClinicalSchemaMigrationTest.java](../src/test/java/com/hospitalmanagement/hospital/ClinicalSchemaMigrationTest.java):
-  no Spring context or HTTP server; runs Flyway and JDBC only.
-- [clinical_schema_checks.sql](../src/test/resources/db/clinical_schema_checks.sql):
-  transactional positive and negative integrity assertions. The entire fixture
-  transaction rolls back, leaving no demonstration records.
-
-This repository had no Testcontainers setup. The new test follows its existing
-environment-opt-in PostgreSQL convention and adds no test dependency. It can use
-a manually authorized disposable PostgreSQL container or an equivalent dedicated
-test PostgreSQL. It refuses any URL whose database name is not
-`clinical_schema_test`, and refuses a nonempty public schema. It never runs
-Flyway clean or drops a schema/database. Migrations intentionally remain in the
-dedicated test database, so provision a new empty database/container for a fresh run.
-
-Supply isolated test credentials through environment; never use production secrets:
-
-```powershell
-$env:CLINICAL_DATABASE_TESTS = 'true'
-$env:CLINICAL_TEST_JDBC_URL = 'jdbc:postgresql://127.0.0.1:55439/clinical_schema_test'
-$env:CLINICAL_TEST_DB_USER = '<isolated test role>'
-$env:CLINICAL_TEST_DB_PASSWORD = '<isolated test password>'
-mvn -pl springboot-hospital-api -Dtest=ClinicalSchemaMigrationTest test
-```
-
-The tests verify clean migration, exact table set, PKs, all FK-owning tables and
-local non-cascading references; representative uniqueness/CHECK failures; primary
-contact/specialty/diagnosis and current-result partial indexes; soft-delete code
-reuse versus permanent MRNs; UUID/created_at defaults; update timestamp maintenance
-and created_at preservation; multiple vital measurements; signed/verified
-immutability; draft-only prescription item editing; cross-patient attachment
-rejection; all five histories' append-only restrictions; checksum validation and
-zero migrations on a second Flyway execution.
-
-Existing `PostgresStartupTest` still uses HOSPITAL_DATABASE_TESTS=true and starts
-the application with its complete existing settings. Its expected database name
-was updated to clinical_db. It is separate from the pure migration tests.
+The [development guide](DEVELOPMENT.md#tests-and-what-they-establish) lists the database gates. [ClinicalSchemaMigrationTest.java](../src/test/java/com/hospitalmanagement/hospital/ClinicalSchemaMigrationTest.java) uses Flyway and JDBC, exercises the fresh schema against [clinical_schema_checks.sql](../src/test/resources/db/clinical_schema_checks.sql), and optionally exercises the V10 → V11 upgrade on a separate database. The fresh-schema checks cover representative constraints, timestamps, immutability, and checksum validation.
 
 ## Validation results and limitations
 
-Executed on 2026-11-17:
+Historical database-first validation, executed on 2026-11-17 against V1–V9. These results do not establish the runtime state of V10/V11:
 
 | Validation | Result |
 | --- | --- |

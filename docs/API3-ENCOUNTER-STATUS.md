@@ -1,4 +1,4 @@
-﻿# ENC-001 encounter status changes
+# ENC-001 encounter status changes
 
 PATCH /api/v1/hospital/encounters/{id}/status accepts a User-issued bearer JWT
 and an expected state. Send the exact current state supplied by an encounter
@@ -57,8 +57,10 @@ arrival history, with no separate arrival column.
 | 403 | Disallowed role or action, or unusable doctor identity |
 | 404 | Encounter absent or outside the verified doctor's assignment |
 | 409 | Expected state changed, transition disallowed, patient inactive, doctor license ineligible, or lock busy |
-| 500 | Persistence failed and the change was rolled back |
-| 502 / 503 | Invalid User verification response / User verification unavailable |
+| 500 | Persistence failed and the change rolled back, or doctor verification encountered an upstream HTTP/transport failure |
+| 503 | Hospital's doctor verification permits are saturated |
+
+Caller-facing codes include `ENCOUNTER_REASON_REQUIRED`, `ENCOUNTER_STATUS_CONFLICT`, `ENCOUNTER_TRANSITION_NOT_ALLOWED`, `ENCOUNTER_PATIENT_INACTIVE`, `ENCOUNTER_DOCTOR_UNAVAILABLE`, `ENCOUNTER_LOCK_CONFLICT`, and `ENCOUNTER_START_REQUIRED`. See [actual User lookup mappings](DEVELOPMENT.md#authentication-and-user-lookup-failures) for malformed responses and OpenAPI discrepancies.
 
 Before taking row locks, Hospital maps the authenticated User UUID to an
 active doctor profile and asks User Service whether the account is currently

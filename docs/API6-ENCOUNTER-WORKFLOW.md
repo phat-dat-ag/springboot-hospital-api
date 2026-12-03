@@ -55,8 +55,7 @@ are excluded. All successful reads send Cache-Control: no-store.
 Inactive patient records are excluded. An unassigned doctor receives the
 same 404 as a missing encounter. A doctor must have an active linked profile
 and a current active role-4 User account. License expiry does not prevent
-reading a currently assigned encounter. Account verification timeouts and
-unavailability return 503, and malformed responses return 502.
+reading a currently assigned encounter. See [current User lookup failures](DEVELOPMENT.md#authentication-and-user-lookup-failures) for timeouts and malformed responses.
 
 ## Audit and verification
 
@@ -67,15 +66,9 @@ follow the existing operational denial logging convention. Clinical writes
 continue to record status history and clinical audit atomically. Operational
 logs omit clinical payloads and encounter IDs.
 
-Run the Hospital Maven Wrapper with CLINICAL_ENCOUNTER_TESTS=true against a
-disposable clinical_encounter_test PostgreSQL 17.6 database. Supply
-CLINICAL_ENCOUNTER_JDBC_URL, CLINICAL_ENCOUNTER_DB_USER, and
-CLINICAL_ENCOUNTER_DB_PASSWORD. EncounterStatusIntegrationTest verifies queue
-scope, read audit failure, transitions, write rollback, and concurrent writes.
-For a live smoke test, use isolated User, JWKS, MySQL and PostgreSQL, one
-STAFF account and two linked DOCTOR accounts. Register using P02, receive
-as STAFF, start as the assigned doctor, and verify wrong-doctor access,
-forbidden completion, and a separate pre-start cancellation.
+See the [development guide](DEVELOPMENT.md#tests-and-what-they-establish) for PostgreSQL prerequisites and queue, authorization, and transaction tests.
+
+Historical P03 verification follows. The documentation review did not rerun it.
 
 The P03 verification run passed 334 Maven tests with zero failures or skips.
 The live workflow passed with two User-issued doctor identities. It verified

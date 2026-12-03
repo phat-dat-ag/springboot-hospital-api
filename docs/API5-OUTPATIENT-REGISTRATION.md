@@ -1,4 +1,4 @@
-﻿# P02 outpatient doctor selection and encounter registration
+# P02 outpatient doctor selection and encounter registration
 
 Use a User-issued STAFF bearer token for both endpoints. USER, PATIENT, DOCTOR,
 and ADMIN receive 403. An absent or invalid bearer receives 401. Successful
@@ -28,10 +28,7 @@ when the local results are exhausted. Carry it forward even on an empty or
 short page. Stable data yields no skipped or repeated candidates. Profile or
 account changes between pages can move the effective eligibility boundary.
 There is no exact eligible total. HTTP calls use existing connect/read
-timeouts. An authoritative missing account, inactive account or wrong role
-excludes the candidate. A timeout, unavailable dependency or saturated lookup
-limit gives 503. An invalid upstream account response gives 502. Results are
-withheld on either error.
+timeouts. An inactive account or valid non-doctor role excludes the candidate. A User HTTP failure, including an account 404, or a timeout fails the page with 500. A saturated Hospital lookup limit gives 503. See the [failure guide](DEVELOPMENT.md#authentication-and-user-lookup-failures) for malformed responses.
 
 ## POST /api/v1/hospital/encounters
 
@@ -72,9 +69,9 @@ lifetime. There is no automatic cleanup.
 | --- | --- |
 | 400 | Missing or invalid key, unsupported request fields, invalid schedule |
 | 404 | Patient missing or inactive, or doctor missing |
-| 409 | Different payload for the same key, open same-day visit, unavailable profile, missing/inactive/wrong-role account, or a busy registration |
-| 500 | Required database write failed |
-| 502 / 503 | Invalid eligibility response / unavailable eligibility dependency |
+| 409 | `ENCOUNTER_IDEMPOTENCY_CONFLICT`, `ENCOUNTER_OPEN_VISIT`, `ENCOUNTER_DOCTOR_UNAVAILABLE`, `DOCTOR_ACCOUNT_INACTIVE`, `DOCTOR_ACCOUNT_ROLE_INVALID`, or `ENCOUNTER_LOCK_CONFLICT` |
+| 500 | `ENCOUNTER_REGISTRATION_FAILED` on a required write failure; `INTERNAL_SERVER_ERROR` on upstream HTTP/transport failure |
+| 503 | `DOCTOR_ACCOUNT_UNAVAILABLE` when the local lookup cap is reached |
 
 A different key is a new command. If the patient already has a scheduled,
 arrived, or in-progress encounter on the requested clinic day, the command
@@ -90,17 +87,4 @@ lookup and commit remains possible. Operational logs carry safe event metadata.
 
 ## Isolated verification
 
-Run the Hospital Maven Wrapper with CLINICAL_ENCOUNTER_TESTS=true and a
-dedicated clinical_encounter_test database, using the existing
-CLINICAL_ENCOUNTER_JDBC_URL, CLINICAL_ENCOUNTER_DB_USER and
-CLINICAL_ENCOUNTER_DB_PASSWORD settings. Enable CLINICAL_DATABASE_TESTS
-with its existing CLINICAL_TEST settings and a fresh clinical_schema_test
-database. Set CLINICAL_UPGRADE_JDBC_URL to a second fresh database named
-clinical_upgrade_test to verify the forward upgrade. Both migration tests
-use CLINICAL_TEST_DB_USER and CLINICAL_TEST_DB_PASSWORD.
-
-For cross-service smoke verification, use isolated User, JWKS, MySQL and
-PostgreSQL; link a synthetic Doctor profile to an activated role-4 account.
-Use an activated STAFF login to select the doctor, register a visit, replay
-the same key, and submit a conflicting payload. Check the resulting encounter,
-history and audit counts in PostgreSQL.
+See the [development guide](DEVELOPMENT.md#tests-and-what-they-establish) for PostgreSQL flags, replay and concurrency coverage, and mock User behavior. For a live smoke check, follow the [synthetic visit walkthrough](OUTPATIENT-WORKFLOW.md#walk-through-a-synthetic-visit) and replay the initial command with the same key before opening a different visit.
