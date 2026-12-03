@@ -1,4 +1,4 @@
-﻿# P04 encounter vital signs and assessment notes
+# P04 encounter vital signs and assessment notes
 
 Use a current DOCTOR bearer for an encounter assigned to that doctor's active
 Hospital profile. Hospital verifies the current linked User account for every
@@ -52,15 +52,14 @@ deletion and delegation to STAFF are outside this slice.
 Create a draft with a nonblank content string up to 10,000 characters. The
 server sets type assessment, author and draft status. On edit, send both
 content and expectedRevision. To sign, send only expectedRevision from the
-exact draft response the doctor reviewed. The opaque revision is derived
+exact draft response the doctor reviewed. The revision must be 64 lowercase hexadecimal characters. The opaque revision is derived
 from the persisted note ID, update instant, status and content.
 
 ~~~json
 {"content":"Synthetic assessment text"}
 ~~~
 
-A stale revision, attempted edit of a signed note, repeated signature, or
-write to an encounter outside IN_PROGRESS returns 409. A caller cannot edit
+A stale revision, attempted edit of a signed note, or repeated signature returns `409 CLINICAL_NOTE_CONFLICT`. A write outside `in_progress` returns `409 CLINICAL_ENCOUNTER_NOT_IN_PROGRESS`. A caller cannot edit
 or sign a different doctor's draft. Drafts are visible only to their author
 while assigned to an encounter that has yet to be completed. Completed
 encounter reads expose signed notes only to the assigned doctor. Notes
@@ -71,17 +70,15 @@ against the same revision.
 
 Read access writes a purpose-specific access audit. Vitals, note edits and
 signatures commit with their clinical write audit or roll back together.
-Required audit failures return 500. User verification timeouts return 503 and
-malformed responses return 502. Dependency verification happens before row
+Required audit failures return 500. See [current User lookup failures](DEVELOPMENT.md#authentication-and-user-lookup-failures). Dependency verification happens before row
 locks and remains a point-in-time check. Requests, note text and measured
 values are excluded from ordinary operational logs.
 
-No migration is required. P04 uses the existing vital_signs and clinical_notes
-tables and triggers. Diagnosis and encounter completion remain in P05.
+This API uses the existing `vital_signs` and `clinical_notes` tables and triggers. See [diagnoses and completion](API8-ENCOUNTER-DIAGNOSES.md) for the next workflow steps.
 
 ## Verification
 
-The Hospital Maven Wrapper passed 339 tests against the full regression suite
+See the [development guide](DEVELOPMENT.md#tests-and-what-they-establish) for current test prerequisites. In the historical P04 verification, the Hospital Maven Wrapper passed 339 tests against the full regression suite
 with PostgreSQL 17.6 enabled. Coverage included assigned-doctor access, invalid
 measurements, stale revisions, an edit/sign race, and rollback on audit failure.
 A live isolated HTTP run verified recording vitals, editing and signing the

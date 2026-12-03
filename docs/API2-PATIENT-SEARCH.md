@@ -203,16 +203,7 @@ Fast controller and service-policy tests, from repository root:
 mvn -pl springboot-hospital-api '-Dtest=PatientSearchControllerTest,PatientSearchServiceImplTest,PatientSearchLoggingTest' test
 ```
 
-PostgreSQL integration uses a dedicated disposable database. Supply its test-only
-credentials through the environment, never production credentials:
-
-```powershell
-$env:CLINICAL_SEARCH_TESTS = 'true'
-$env:CLINICAL_SEARCH_JDBC_URL = 'jdbc:postgresql://127.0.0.1:55441/clinical_search_test'
-$env:CLINICAL_SEARCH_DB_USER = '<isolated test role>'
-$env:CLINICAL_SEARCH_DB_PASSWORD = '<isolated test password>'
-mvn -pl springboot-hospital-api -Dtest=PatientSearchIntegrationTest test
-```
+See the [development guide](DEVELOPMENT.md#tests-and-what-they-establish) for PostgreSQL prerequisites.
 
 The test refuses a database name other than clinical_search_test. It applies
 Flyway, validates JPA mappings, inserts unique synthetic fixtures and installs a
@@ -221,14 +212,13 @@ schema, or deletes clinical rows. Fixtures remain for the database owner to
 dispose of. Controller integration uses MockMvc, without an HTTP server or live
 User/JWKS requests; the existing JWT tests separately cover token verification.
 
-Verification on 2026-11-18: the full module suite passed with 196 tests, zero
+Historical verification on 2026-11-18: the full module suite passed with 196 tests, zero
 failures/errors and 12 expected database opt-in skips. All eight search PostgreSQL
 integration tests ran successfully, alongside query validation, authorization,
 service guards and OpenAPI regressions. The developer's Compose environment was
 not changed; only an explicitly authorized isolated PostgreSQL container was used.
 
-Maven packaging also passes. The isolated test container and its temporary volume
-are removed after verification; the existing Compose stack is not restarted.
+Maven packaging also passed. The isolated test container and its temporary volume were removed after verification, with no restart of the existing Compose stack.
 
 After adding structured search logging, the full suite passed with 202 tests,
 zero failures/errors and 20 database opt-in skips. Six logging tests verify stage

@@ -1,5 +1,7 @@
 # Hospital API development roadmap
 
+> Historical assessment and proposals from before the outpatient workflow shipped. Use the [current workflow and API index](OUTPATIENT-WORKFLOW.md) for implemented behavior and the [product direction](OUTPATIENT-WORKFLOW.md#planned-nextjs-and-multi-clinic-workflow) for open decisions.
+
 Repository review, 18 November 2026. Scope is outpatient clinical care in the current Hospital application. **Verified** means inspected source, configuration, migration or test. **Inference** identifies consequences of that evidence. **Proposed** identifies future work, including any schema or external dependency. This was a read-only review apart from this report. Test descriptions refer to inspected tests and recorded project evidence. No tests or deployments were run for this review, and live schema, infrastructure and data were not queried. Relative links resolve from this document.
 
 ## Start here
@@ -53,7 +55,7 @@ Start in the existing `patient` controller, service, DTO and repository packages
 
 ## B. Existing API inventory
 
-Paths in this report are relative to `/api/v1/hospital` unless explicitly qualified. Clinical routes are counted by explicit method and path template. See [PatientController](../src/main/java/com/hospitalmanagement/hospital/patient/controller/PatientController.java), [EncounterController](../src/main/java/com/hospitalmanagement/hospital/encounter/controller/EncounterController.java), and [security rules](../src/main/java/com/hospitalmanagement/hospital/security/config/UserSecurityConfig.java).
+Paths in this report are relative to `/api/v1/hospital` unless explicitly qualified. Clinical routes are counted by explicit method and path template. See [PatientController](../src/main/java/com/hospitalmanagement/hospital/patient/controller/PatientController.java), [EncounterController](../src/main/java/com/hospitalmanagement/hospital/encounter/controller/EncounterStatusController.java), and [security rules](../src/main/java/com/hospitalmanagement/hospital/security/config/UserSecurityConfig.java).
 
 | Method | Endpoint | Purpose | Status | Main tables | Production gaps |
 | --- | --- | --- | --- | --- | --- |
@@ -90,7 +92,7 @@ Evidence: [EncounterStatusServiceImpl](../src/main/java/com/hospitalmanagement/h
 
 ### Technical surface outside the clinical count
 
-Hospital also serves `GET /technical/authentication` (subject, authorities, issuer), `GET /technical/jwks` (key lookup through the JWKS client), and `GET /technical/users/{id}` (User lookup through the User client, returning `InternalUserResponse`). They inherit the USER/ADMIN fallback. Health and OpenAPI/Swagger have separate public GET rules. The technical User proxy deserves explicit production routing and authorization review before staff onboarding uses the internal client. User validates the separate Hospital service token on `/internal/users/{id}`. Hospital's three clinical services perform local persistence, with no User RPC in their clinical transactions. See [technical controllers](../src/main/java/com/hospitalmanagement/hospital/controller), [clients](../src/main/java/com/hospitalmanagement/hospital/client), [internal JWT contract](../INTERNAL-JWT.md), [User internal security](../../springboot-user-api/src/main/java/com/hospitalmanagement/user/security/config/InternalApiSecurityConfig.java).
+Hospital also serves `GET /technical/authentication` (subject, authorities, issuer), `GET /technical/jwks` (key lookup through the JWKS client), and `GET /technical/users/{id}` (User lookup through the User client, returning `InternalUserResponse`). They inherit the USER/ADMIN fallback. Health and OpenAPI/Swagger have separate public GET rules. The technical User proxy deserves explicit production routing and authorization review before staff onboarding uses the internal client. User validates the separate Hospital service token on `/internal/users/{id}`. Hospital's three clinical services perform local persistence, with no User RPC in their clinical transactions. See [current technical controllers and clients](../src/main/java/com/hospitalmanagement/hospital/integration), [internal JWT contract](../INTERNAL-JWT.md), [User internal security](../../springboot-user-api/src/main/java/com/hospitalmanagement/user/security/config/InternalApiSecurityConfig.java).
 
 ## C. Database coverage matrix
 

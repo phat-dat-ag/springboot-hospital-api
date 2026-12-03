@@ -151,22 +151,7 @@ Fast HTTP contract, authorization, DTO JSON and validation checks:
 mvn -pl springboot-hospital-api '-Dtest=PatientControllerTest,RegisterPatientRequestTest' test
 ```
 
-Full module suite without a database:
-
-```powershell
-mvn -pl springboot-hospital-api test
-```
-
-For real PostgreSQL tests, provision a dedicated disposable database named
-`clinical_registration_test`, then supply its isolated credentials:
-
-```powershell
-$env:CLINICAL_REGISTRATION_TESTS = 'true'
-$env:CLINICAL_REGISTRATION_JDBC_URL = 'jdbc:postgresql://127.0.0.1:55440/clinical_registration_test'
-$env:CLINICAL_REGISTRATION_DB_USER = '<isolated test role>'
-$env:CLINICAL_REGISTRATION_DB_PASSWORD = '<isolated test password>'
-mvn -pl springboot-hospital-api -Dtest=PatientRegistrationIntegrationTest test
-```
+The [development guide](DEVELOPMENT.md#tests-and-what-they-establish) owns module commands and the PostgreSQL test prerequisites.
 
 Tests apply Flyway and Hibernate validation, then exercise the real controller,
 service, repositories and PostgreSQL transactions through MockMvc. Authentication
@@ -181,13 +166,12 @@ Test-only failure-injection triggers are installed exclusively in that dedicated
 database. Tests never reset schemas, delete clinical rows, or start Docker.
 Synthetic fixtures remain until the disposable database is removed by its owner.
 
-During implementation these checks ran in an explicitly authorized isolated
+In the historical implementation verification, these checks ran in an explicitly authorized isolated
 PostgreSQL 17.6 container, with the developer's Compose environment untouched.
 The full module run passed: 152 tests, zero failures/errors, and four expected
 opt-in migration/startup skips. This includes all eight real-PostgreSQL
 registration tests, nine DTO tests, five controller tests, and OpenAPI/security
-regressions. Maven packaging also succeeds. The isolated container and its
-temporary volume are removed after verification; no development data is reset.
+regressions. Maven packaging also passed during that verification. The isolated container and its temporary volume were removed; development data was preserved.
 
 ### STAFF receptionist workflow
 

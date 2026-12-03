@@ -1,4 +1,4 @@
-﻿# P06 patient visit and encounter status history
+# P06 patient visit and encounter status history
 
 Use the existing DOCTOR bearer scheme in Swagger UI. Hospital verifies the
 current User account and resolves its linked active doctor profile. Other
@@ -11,7 +11,7 @@ GET /api/v1/hospital/patients/{id}/encounters?size=20
 
 The patient must be active and have at least one completed encounter assigned
 to the caller. A missing patient or an unavailable care relationship returns
-404. The response data contains a limited patient name and UUID header, items,
+404 `RESOURCE_NOT_FOUND`. The response data contains a limited patient name and UUID header, items,
 and nextCursor when there are more results. Each item includes an operational
 encounter summary and createdAt. Visits are sorted newest first by createdAt
 then UUID. Only completed visits currently assigned to the doctor appear.
@@ -21,7 +21,7 @@ Patient contacts, MRN, chief complaint and cancellation reason are excluded.
 
 GET /api/v1/hospital/encounters/{id}/status-history?size=20
 
-Only the currently assigned doctor can read the chronology. Each item
+Only the currently assigned doctor can read the chronology. Missing or out-of-scope encounters return `404 ENCOUNTER_NOT_FOUND`. Each item
 contains the status event UUID, previous status when present, new status,
 and event instant. Actor identities and free-text reasons are excluded.
 Events are ordered oldest first by event time then UUID.
@@ -43,7 +43,7 @@ have no conclusion. Both the visit list and detail are audited.
 
 The patient header and each disclosed visit receive access audit records,
 including the header when a valid page has no items. Status history audits
-the encounter read. Required audit failures withhold the response.
+the encounter read. Required audit failures withhold data and return `500 PATIENT_ACCESS_LOG_FAILED`. See [current User verification errors](DEVELOPMENT.md#authentication-and-user-lookup-failures).
 
 In Swagger, complete a visit through [ENC-001](API3-ENCOUNTER-STATUS.md).
 Call GET /api/v1/hospital/patients/{id}/encounters?size=20 with the patient

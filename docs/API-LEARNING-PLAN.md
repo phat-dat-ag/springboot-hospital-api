@@ -1,5 +1,7 @@
 # Learn Spring Boot and PostgreSQL through three Clinical APIs
 
+> Historical learning plan. For the implemented workflow and active contracts, use the [outpatient workflow guide](OUTPATIENT-WORKFLOW.md).
+
 ## Goal and scope
 
 Build three HTTP endpoints that a hospital reception/workflow application could
@@ -35,7 +37,7 @@ The guide itself does not execute migrations or start services.
    and `jakarta.validation` imports, not older `javax` examples.
 5. Keep PostgreSQL `clinical_db`, Flyway and Hibernate `ddl-auto=validate`.
    SQL lives in root `db/migration/hospital`. No schema change is required for
-   these three endpoints. Preserve V1–V9; any future change starts at V10.
+   these three exercises. Preserve applied migrations. Use the [current migration index](DATABASE.md#migration-source-and-ordering) to identify the next available version.
 6. Use a separate local learning/test database with synthetic people. The
    existing migration test requires an empty `clinical_schema_test` database;
    normal API integration fixtures need a different isolated database or schema.
@@ -48,7 +50,7 @@ The guide itself does not execute migrations or start services.
    ```
 
 8. Confirm all Hospital migrations through V10 succeeded. Sign in through User Service with an existing activated STAFF account for the patient APIs. Use STAFF for reception and the assigned DOCTOR account for examination start. Keep tokens in local client secret variables.
-9. Verify the STAFF token with a filtered patient search. The existing technical authentication endpoint remains available to USER and ADMIN.
+9. Verify the STAFF token with a filtered patient search. See the [development guide](DEVELOPMENT.md#authentication-and-user-lookup-failures) for the current diagnostic routes and their permissions.
 
 **Security for this learning slice.** Patient registration, search and limited demographics require STAFF. Encounter status authorization depends on the requested action and current doctor assignment. The current User Service role contract
 uses USER=`1`, PATIENT=`2`, STAFF=`3`, DOCTOR=`4` and ADMIN=`5`.
@@ -78,7 +80,7 @@ For these APIs, deliberately add narrow mappings for known unique conflicts to
 Follow the existing package layout: `controller`, `service`, `service.impl`,
 `dto.request`, `dto.response`, then introduce `entity` and `repository` as needed.
 Keep controllers thin and put transaction boundaries on public service methods.
-Do not create generic CRUD frameworks or map all 28 tables up front.
+Focus on the table mappings needed by the exercise.
 
 Use constructor injection and explicit DTO mapping first. Never serialize JPA
 entities directly. Map database enums to lowercase values deliberately;
