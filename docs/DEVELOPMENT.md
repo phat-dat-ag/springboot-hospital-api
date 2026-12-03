@@ -15,12 +15,34 @@ From the Hospital directory in PowerShell, the wrapper command is `.\mvnw.cmd -B
 | `CLINICAL_ENCOUNTER_TESTS=true` | `clinical_encounter_test`; `CLINICAL_ENCOUNTER_JDBC_URL`, `CLINICAL_ENCOUNTER_DB_USER`, `CLINICAL_ENCOUNTER_DB_PASSWORD` | `OutpatientRegistrationIntegrationTest` covers replay, duplicate visits, concurrency, and rollback. `EncounterStatusIntegrationTest` covers expected state, independent completion prerequisites, revision races, and audit rollback. Both use real PostgreSQL and mock User lookup. |
 | `CLINICAL_REGISTRATION_TESTS=true` | `clinical_registration_test`; `CLINICAL_REGISTRATION_JDBC_URL`, `CLINICAL_REGISTRATION_DB_USER`, `CLINICAL_REGISTRATION_DB_PASSWORD` | `PatientRegistrationIntegrationTest` exercises controller/service behavior and PostgreSQL writes, including duplicate MRN and rollback. |
 | `CLINICAL_SEARCH_TESTS=true` | `clinical_search_test`; `CLINICAL_SEARCH_JDBC_URL`, `CLINICAL_SEARCH_DB_USER`, `CLINICAL_SEARCH_DB_PASSWORD` | `PatientSearchIntegrationTest` checks real PostgreSQL querying, authorization fixtures, and access auditing. |
-| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify the V10 → V11 upgrade. |
+| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V16 upgrade with synthetic clinical and replay records. |
 | `HOSPITAL_DATABASE_TESTS=true` | Configured PostgreSQL plus standard Hospital application settings | `PostgresStartupTest` checks application startup and database connectivity. |
 
 After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest' test` from Hospital in PowerShell.
 
-The regular suite includes controller and service tests, local User HTTP fixtures, and local JWKS JWT fixtures. The gated suites create test records, and some install test failure triggers. Use the database names enforced by the tests. Earlier results in the feature guides are historical; this documentation review ran no tests, builds, migrations, services, or HTTP requests.
+The regular suite includes controller and service tests, local User HTTP fixtures, and local JWKS JWT fixtures. The gated suites create test records, and some install test failure triggers. Use the database names enforced by the tests. Earlier results in the feature guides are historical. The Phase 0 checks are described in the outpatient data model.
+
+### Phase 0 acceptance checks
+
+Enable the database gates above, including `CLINICAL_UPGRADE_JDBC_URL`. Set the Hospital startup test's datasource to `clinical_db` in the disposable PostgreSQL instance. The focused run from the Hospital module is:
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=ClinicalSchemaMigrationTest,PostgresStartupTest,OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest,PatientRegistrationIntegrationTest,PatientSearchIntegrationTest' test
+```
+
+Run the Compose checks from the parent root. Use a fresh project name and local override that sets a distinct `networks.default.name`. Assign unused loopback ports through the existing `*_HOST_PORT` variables. The following commands use an override called `compose.phase0.local.yml`:
+
+```powershell
+$compose = @('-p', 'hospital_phase0_verify', '-f', 'docker-compose.yml', '-f', 'compose.phase0.local.yml')
+docker compose @compose config --quiet
+docker compose @compose build hospital-api
+docker compose @compose up -d --wait hospital-api hospital-user-api hospital-jwks-api otel-collector tempo
+docker compose @compose ps -a
+docker compose @compose run --rm --no-deps flyway-postgres validate
+curl.exe --fail --silent "http://127.0.0.1:$env:HOSPITAL_API_HOST_PORT/actuator/health/readiness"
+```
+
+Confirm the PostgreSQL initialization and both Flyway jobs exited successfully. Use synthetic accounts and data to walk through the [current HTTP workflow](OUTPATIENT-WORKFLOW.md#walk-through-a-synthetic-visit).
 
 ## Authentication and User lookup failures
 

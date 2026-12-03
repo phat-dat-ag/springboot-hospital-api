@@ -14,6 +14,8 @@ import java.sql.Statement;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,7 +35,14 @@ class ClinicalSchemaMigrationTest {
             "lab_results", "medication_categories", "medications",
             "prescriptions", "prescription_items", "prescription_histories",
             "medical_attachments", "clinical_audit_logs",
-            "medical_record_access_logs", "encounter_registration_keys"
+            "medical_record_access_logs", "encounter_registration_keys",
+            "outpatient_rooms", "outpatient_visits", "examination_rates",
+            "outpatient_finalizations", "outpatient_queue_counters", "outpatient_tickets",
+            "outpatient_ticket_events", "ancillary_services", "ancillary_orders",
+            "ancillary_result_revisions", "outpatient_money_movements", "ancillary_authorizations",
+            "ancillary_authorization_orders", "outpatient_charges", "outpatient_settlements",
+            "pharmacy_sales", "pharmacy_sale_items", "ancillary_order_events",
+            "outpatient_room_staff_assignments"
     );
 
     private static Flyway flyway;
@@ -64,7 +73,7 @@ class ClinicalSchemaMigrationTest {
                 .baselineOnMigrate(false)
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
     }
 
     @Test
@@ -92,7 +101,8 @@ class ClinicalSchemaMigrationTest {
             Set<String> expectedOwners = new HashSet<>(EXPECTED_TABLES);
             expectedOwners.removeAll(Set.of(
                     "patients", "doctors", "specialties", "diagnosis_codes",
-                    "lab_test_categories", "medication_categories"
+                    "lab_test_categories", "medication_categories",
+                    "outpatient_rooms", "examination_rates"
             ));
             assertThat(foreignKeyOwners).isEqualTo(expectedOwners);
 
@@ -117,6 +127,7 @@ class ClinicalSchemaMigrationTest {
             connection.setAutoCommit(false);
             try {
                 statement.execute(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+                executeFixture(statement, "/db/outpatient_foundation_checks.sql");
             } finally {
                 connection.rollback();
             }
@@ -154,7 +165,7 @@ class ClinicalSchemaMigrationTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "CLINICAL_UPGRADE_JDBC_URL", matches = ".+")
-    void upgradesAnExistingVersionTenSchema() {
+    void upgradesPopulatedVersionElevenWithoutRewritingClinicalHistory() throws Exception {
         String url = requiredEnvironment("CLINICAL_UPGRADE_JDBC_URL");
 
         assertThat(url).matches("jdbc:postgresql://[^/]+/clinical_upgrade_test(?:\\?.*)?");
@@ -169,11 +180,92 @@ class ClinicalSchemaMigrationTest {
                 .defaultSchema("public")
                 .cleanDisabled(true)
                 .baselineOnMigrate(false);
-        assertThat(configuration.target("10").load().migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(configuration.target("11").load().migrate().migrationsExecuted).isEqualTo(11);
+        try (Connection connection = DriverManager.getConnection(
+                url,
+                requiredEnvironment("CLINICAL_TEST_DB_USER"),
+                requiredEnvironment("CLINICAL_TEST_DB_PASSWORD")
+        ); Statement statement = connection.createStatement()) {
+            executeFixture(statement, "/db/outpatient_upgrade_seed.sql");
 
-        Flyway upgraded = configuration.target("11").load();
-        assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
-        assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
+            Flyway upgraded = configuration.target("16").load();
+            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
+            executeFixture(statement, "/db/outpatient_upgrade_checks.sql");
+        }
+    }
+
+    @Test
+    void allocatesDistinctTicketsOnConcurrentRequestsToTheSameQueue() throws Exception {
+        String issueTicket = """
+                SELECT (issue_outpatient_ticket(gen_random_uuid(), DATE '2034-04-16',
+                    'priority', NULL, NULL, NULL, gen_random_uuid())).ticket_number
+                """;
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> allocateTicket(issueTicket));
+            var second = executor.submit(() -> allocateTicket(issueTicket));
+
+            assertThat(Set.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(1L, 2L);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentFinalizersCommitExactlyOneVisitFinalization() throws Exception {
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            executeFixture(statement, "/db/outpatient_finalization_race_seed.sql");
+        }
+
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(ClinicalSchemaMigrationTest::tryFinalizeVisit);
+            var second = executor.submit(ClinicalSchemaMigrationTest::tryFinalizeVisit);
+
+            assertThat(Set.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static boolean tryFinalizeVisit() throws SQLException {
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO outpatient_finalizations (
+                        visit_id, closing_encounter_id, conclusion_encounter_id,
+                        finalized_by_user_id, conclusion
+                    ) VALUES (
+                        '00000000-0000-0000-0000-000000000161',
+                        '00000000-0000-0000-0000-000000000162',
+                        '00000000-0000-0000-0000-000000000162',
+                        '00000000-0000-0000-0000-000000000163',
+                        'Race fixture'
+                    )
+                    """);
+            return true;
+        } catch (SQLException failure) {
+            assertThat(failure.getSQLState()).isEqualTo("23514");
+            assertThat(failure.getMessage()).contains("clinically finalized");
+            return false;
+        }
+    }
+
+    private static long allocateTicket(String sql) throws SQLException {
+        try (Connection connection = connect();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(sql)) {
+            assertThat(result.next()).isTrue();
+            return result.getLong(1);
+        }
+    }
+
+    private void executeFixture(Statement statement, String resource) throws Exception {
+        try (var stream = Objects.requireNonNull(getClass().getResourceAsStream(resource))) {
+            statement.execute(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
     }
 
     private static Connection connect() throws SQLException {

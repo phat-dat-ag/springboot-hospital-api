@@ -21,6 +21,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -37,6 +38,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -252,6 +254,12 @@ class OutpatientRegistrationIntegrationTest {
         verifyNoInteractions(accounts);
         assertThat(count("SELECT count(*) FROM medical_encounters WHERE patient_id = ?", patient))
                 .isEqualTo(1);
+        assertThat(count("""
+                SELECT count(*) FROM outpatient_visits visit
+                JOIN medical_encounters encounter ON encounter.visit_id = visit.id
+                WHERE encounter.id = ? AND visit.id = encounter.id
+                  AND visit.payment_category IS NULL AND encounter.room_id IS NULL
+                """, encounter)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM encounter_registration_keys WHERE encounter_id = ?",
                 encounter)).isEqualTo(1);
         assertThat(count("""
@@ -263,6 +271,49 @@ class OutpatientRegistrationIntegrationTest {
                 SELECT count(*) FROM clinical_audit_logs
                 WHERE entity_id = ? AND patient_id = ? AND actor_user_id = ? AND operation = 'create'
                 """, encounter, patient, actor)).isEqualTo(1);
+    }
+
+    @Test
+    @Transactional
+    void excludesManagedRoomWorkFromCompatibilityReadsAndStatusChanges() throws Exception {
+        UUID patient = patient();
+        UUID actor = UUID.randomUUID();
+        UUID encounter = UUID.randomUUID();
+        UUID visit = UUID.randomUUID();
+        UUID room = UUID.randomUUID();
+        UUID rate = UUID.randomUUID();
+        String staff = bearer(3, actor);
+
+        jdbc.update("""
+                INSERT INTO outpatient_visits (
+                    id, patient_id, payment_category, registration_date, registered_by_user_id
+                ) VALUES (?, ?, 'service', DATE '2040-01-01', ?)
+                """, visit, patient, actor);
+        jdbc.update("""
+                INSERT INTO outpatient_rooms (id, code, name)
+                VALUES (?, 'COMPATIBILITY-TEST', 'Synthetic room')
+                """, room);
+        jdbc.update("""
+                INSERT INTO examination_rates (
+                    id, payment_category, effective_dates, unit_price_vnd, recorded_by_user_id
+                ) VALUES (?, 'service', daterange('2040-01-01', '2040-01-02'), 1, ?)
+                """, rate, actor);
+        jdbc.update("""
+                INSERT INTO medical_encounters (
+                    id, encounter_number, patient_id, visit_id, room_id,
+                    payment_category, examination_rate_id, examination_price_vnd
+                ) VALUES (?, ?, ?, ?, ?, 'service', ?, 1)
+                """, encounter, encounter.toString(), patient, visit, room, rate);
+
+        mvc.perform(get(VISITS + "/" + encounter).header("Authorization", staff))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(VISITS + "/" + encounter + "/status")
+                        .header("Authorization", staff)
+                        .contentType("application/json")
+                        .content("""
+                                {"expectedStatus":"scheduled","status":"arrived"}
+                                """))
+                .andExpect(status().isNotFound());
     }
 
     @Test

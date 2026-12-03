@@ -455,7 +455,7 @@ public class ClinicalDocumentationService {
 
         var encounter = (write
                 ? medicalEncounterRepository.findByIdForUpdate(id)
-                : medicalEncounterRepository.findById(id)
+                : medicalEncounterRepository.findByIdAndRoomIdIsNull(id)
         )
                 .filter(item -> item.getDoctor() != null && doctorId.equals(item.getDoctor().getId()))
                 .orElseThrow(ClinicalDocumentationService::notFound);

@@ -1,6 +1,6 @@
 # Hospital / Clinical PostgreSQL database reference
 
-Hospital owns the PostgreSQL database `clinical_db` in the `public` schema (PostgreSQL 17.6 in Compose). The root SQL defines **29 application tables**, plus Flyway's `flyway_schema_history`.
+Hospital owns the PostgreSQL database `clinical_db` in the `public` schema (PostgreSQL 17.6 in Compose). The [outpatient data model](OUTPATIENT-DATA-MODEL.md) describes the visit-and-room model and its queue, ancillary, finance, and pharmacy tables. This reference also covers the clinical tables retained from V1–V11.
 
 ## Ownership and current API coverage
 
@@ -30,9 +30,14 @@ read-only. SQL is not duplicated under `src/main/resources`.
 | 9 | [V9__integrity_guards_and_query_indexes.sql](../../db/migration/hospital/V9__integrity_guards_and_query_indexes.sql) | Immutability, finite values, timestamp triggers and query indexes |
 | 10 | [V10__encounter_registration_idempotency.sql](../../db/migration/hospital/V10__encounter_registration_idempotency.sql) | Actor-scoped registration replay keys and deferred encounter reference |
 | 11 | [V11__encounter_clinical_conclusion.sql](../../db/migration/hospital/V11__encounter_clinical_conclusion.sql) | Nullable medical_encounters.clinical_conclusion varchar(4000), with a nonblank check |
+| 12 | [Visits and rooms](../../db/migration/hospital/V12__outpatient_visits_and_rooms.sql) | Visit identity, room ownership, rates, and legacy backfill |
+| 13 | [Queues and ancillary](../../db/migration/hospital/V13__outpatient_queues_and_ancillary.sql) | Ticket scopes, events, orders, and result revisions |
+| 14 | [Finance and finalization](../../db/migration/hospital/V14__outpatient_finance_and_finalization.sql) | Cashier coverage, ledgers, finalization, and settlement |
+| 15 | [Prescriptions and pharmacy](../../db/migration/hospital/V15__outpatient_prescriptions_and_pharmacy.sql) | Managed signature provenance, ancillary history, full-prescription sales |
+| 16 | [Assignments and laboratory provenance](../../db/migration/hospital/V16__outpatient_assignment_and_lab_provenance.sql) | Staff assignment history and cashier-gated linked laboratory performance |
 
 PostgreSQL 17 supplies `gen_random_uuid()` natively, so no extension installation
-or extension privilege is necessary. Preserve applied migration files and use the next unused sequential version (V12 after V11) for subsequent changes. Flyway baseline-on-migrate and clean are disabled. The SQL contains no demo fixtures.
+or extension privilege is necessary. Preserve applied migration files and use the next unused sequential version for subsequent changes. Flyway baseline-on-migrate and clean are disabled. The SQL contains no demo fixtures.
 
 ## Table overview and timestamp policy
 

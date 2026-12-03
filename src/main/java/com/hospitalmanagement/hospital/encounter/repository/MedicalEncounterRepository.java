@@ -14,8 +14,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface MedicalEncounterRepository extends JpaRepository<@NonNull MedicalEncounter, @NonNull UUID> {
+    Optional<MedicalEncounter> findByIdAndRoomIdIsNull(UUID id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select encounter from MedicalEncounter encounter where encounter.id = :id")
+    @Query("""
+            select encounter from MedicalEncounter encounter
+            where encounter.id = :id and encounter.roomId is null
+            """)
     Optional<MedicalEncounter> findByIdForUpdate(@Param("id") UUID id);
 
     @Query(value = """
