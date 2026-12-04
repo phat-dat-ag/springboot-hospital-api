@@ -194,7 +194,9 @@ class FinalizationRepository {
 
     public record StoredFinalization(
             FinalizedVisit view,
+
             UUID requestId,
+
             String reviewToken
     ) {
     }

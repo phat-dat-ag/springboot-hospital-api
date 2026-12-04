@@ -89,11 +89,21 @@ class PrescriptionRepository {
                         row.getObject("ends_on", LocalDate.class), row.getBigDecimal("quantity"),
                         row.getString("quantity_unit"), row.getString("instructions"),
                         row.getBoolean("as_needed")
-                )).list();
+                ))
+                .list();
+
         return new Prescription(
-                header.id(), header.number(), header.encounter(), header.doctor(), header.status(),
-                header.revision(), header.signedBy(), header.signedAt(), header.supersedes(),
-                header.reason(), items
+                header.id(),
+                header.number(),
+                header.encounter(),
+                header.doctor(),
+                header.status(),
+                header.revision(),
+                header.signedBy(),
+                header.signedAt(),
+                header.supersedes(),
+                header.reason(),
+                items
         );
     }
 
@@ -191,15 +201,25 @@ class PrescriptionRepository {
 
     public record Header(
             UUID id,
+
             String number,
+
             UUID encounter,
+
             UUID doctor,
+
             String status,
+
             int revision,
+
             UUID signedBy,
+
             Instant signedAt,
+
             UUID supersedes,
+
             String reason,
+
             String digest
     ) {
     }

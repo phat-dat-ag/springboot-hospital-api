@@ -60,10 +60,12 @@ class PrescriptionService {
     @Transactional
     public List<Prescription> list(UUID encounter, UUID after, int size, JwtAuthenticationToken auth) {
         Scope scope = scope(encounter, auth, false);
+
         outpatientAuditRepository.recordRead(
                 scope.actor(), scope.room().patientId(), "medical_encounters", encounter,
                 "room_prescriptions_read"
         );
+
         return prescriptionRepository.list(encounter, after, size).stream()
                 .map(prescriptionRepository::details)
                 .toList();
@@ -73,9 +75,11 @@ class PrescriptionService {
     public Prescription read(UUID encounter, UUID id, JwtAuthenticationToken auth) {
         Scope scope = scope(encounter, auth, false);
         Header header = find(encounter, id);
+
         outpatientAuditRepository.recordRead(
                 scope.actor(), scope.room().patientId(), ENTITY, id, "prescription_read"
         );
+
         return prescriptionRepository.details(header);
     }
 
@@ -98,8 +102,10 @@ class PrescriptionService {
 
         prescriptionRepository.replaceItems(id);
         putItems(id, request.items());
+
         outpatientAuditRepository.recordUpdate(scope.actor(), scope.room().patientId(), ENTITY,
                 id, "prescription_draft_edited");
+
         return prescriptionRepository.details(find(encounter, id));
     }
 
@@ -108,12 +114,15 @@ class PrescriptionService {
         Scope scope = scope(encounter, auth, true);
         Header header = find(encounter, id);
         requireAuthor(scope, header);
+
         if ("signed".equals(header.status()) && header.revision() == revision
                 && scope.actor().equals(header.signedBy())) {
             return prescriptionRepository.details(header);
         }
+
         requireInProgress(scope);
         requireDraft(header, revision);
+
         var items = prescriptionRepository.details(header).items();
         if (items.isEmpty()) {
             throw new BusinessException(ErrorCode.PRESCRIPTION_EMPTY);
@@ -125,7 +134,9 @@ class PrescriptionService {
             prescriptionRepository.medication(item.medication().id())
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         }
+
         sign(scope, id);
+
         return prescriptionRepository.details(find(encounter, id));
     }
 
@@ -135,7 +146,9 @@ class PrescriptionService {
         requireInProgress(scope);
         Header header = find(encounter, id);
         requireDraft(header, request.expectedRevision());
+
         changeStatus(scope, header, "cancelled", cleanReason(request.reason()));
+
         return prescriptionRepository.details(find(encounter, id));
     }
 
@@ -156,6 +169,7 @@ class PrescriptionService {
     ) {
         UUID encounter = scope.room().progress().encounterId();
         outpatientRequestLocks.lockRequest("room-prescription", id.toString());
+
         var previous = prescriptionRepository.find(encounter, id);
         if (previous.isPresent()) {
             Header original = previous.get();
@@ -165,6 +179,7 @@ class PrescriptionService {
             }
             return new OutpatientWriteResult<>(prescriptionRepository.details(original), true);
         }
+
         requireInProgress(scope);
         if (supersedes != null) {
             Header original = find(encounter, supersedes);
@@ -179,13 +194,19 @@ class PrescriptionService {
             throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
         }
         putItems(id, items);
+
         prescriptionRepository.history(id, null, "draft", scope.actor(), "prescription_created");
         outpatientAuditRepository.recordCreation(scope.actor(), scope.room().patientId(), ENTITY,
                 id, "prescription_created");
+
         if (supersedes != null) {
             sign(scope, id);
         }
-        return new OutpatientWriteResult<>(prescriptionRepository.details(find(encounter, id)), false);
+
+        return new OutpatientWriteResult<>(
+                prescriptionRepository.details(find(encounter, id)),
+                false
+        );
     }
 
     private void putItems(UUID id, List<ItemInput> items) {
@@ -203,6 +224,7 @@ class PrescriptionService {
                     throw new BusinessException(ErrorCode.INVALID_REQUEST);
                 }
             }
+
             Medication medication = prescriptionRepository.medication(item.medicationId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
             prescriptionRepository.insertItem(id, number, medication, item);
@@ -227,9 +249,12 @@ class PrescriptionService {
     private Scope scope(UUID encounter, JwtAuthenticationToken auth, boolean write) {
         UUID actor = EncounterAccess.actorId(auth);
         UUID doctor = doctor(auth);
+
         RoomState initial = roomCareStore.findEncounter(encounter, false)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
+
         outpatientVisitRepository.lockVisit(initial.progress().ticket().visitId(), write);
+
         RoomState room = roomCareStore.findEncounter(encounter, write)
                 .filter(state -> doctor.equals(state.progress().doctorId()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
@@ -241,11 +266,15 @@ class PrescriptionService {
         } else if (!roomCareStore.hasChartAccessState(encounter)) {
             throw new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND);
         }
-        var profileRecord = write ? doctorRepository.findByIdForUpdate(doctor)
+
+        var profileRecord = write
+                ? doctorRepository.findByIdForUpdate(doctor)
                 : doctorRepository.findById(doctor);
-        var profile = profileRecord.filter(item -> actor.equals(item.getExternalUserId()))
+        var profile = profileRecord
+                .filter(item -> actor.equals(item.getExternalUserId()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_DOCTOR_UNAVAILABLE));
         doctorEligibility.requiresEligibleDoctorProfile(profile, LocalDate.now(clinicClock));
+
         return new Scope(actor, doctor, room);
     }
 
@@ -287,7 +316,9 @@ class PrescriptionService {
 
     private record Scope(
             UUID actor,
+
             UUID doctor,
+
             RoomState room
     ) {
     }

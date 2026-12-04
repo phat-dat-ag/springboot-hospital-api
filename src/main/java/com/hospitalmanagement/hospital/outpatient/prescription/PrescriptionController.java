@@ -60,7 +60,10 @@ public class PrescriptionController extends BaseController {
             int size,
             JwtAuthenticationToken authentication
     ) {
-        return success(prescriptionService.catalog(q, after, size, authentication), noStore(HttpStatus.OK));
+        return success(
+                prescriptionService.catalog(q, after, size, authentication),
+                noStore(HttpStatus.OK)
+        );
     }
 
     @GetMapping(ROOM)

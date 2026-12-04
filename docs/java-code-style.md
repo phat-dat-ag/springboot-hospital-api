@@ -145,9 +145,36 @@ Organize statements into logical sections. Typical sections include:
 - Resource cleanup.
 - Return statements.
 
-Separate distinct logical groups with blank lines. Keep statements performing
-the same operation together. Avoid unnecessary comments when the structure is
-self-explanatory, including redundant `// Arrange`, `// Act`, and `// Assert`.
+Use a blank line between distinct method steps. Keep a lookup, its filters,
+and its error mapping together. Wrap long chains and argument lists at
+meaningful boundaries. For a multiline ternary, put `?` and `:` on separate
+continuation lines at the same indentation. Preserve statement order and
+control flow when formatting. Avoid unnecessary comments when the structure
+is self-explanatory, including redundant `// Arrange`, `// Act`, and `// Assert`.
+
+Before
+
+```java
+UUID actor = resolveActor(authentication);
+var profile = write ? profiles.findForUpdate(actor) : profiles.find(actor);
+var eligible = profile.filter(Profile::isActive).orElseThrow();
+return new Scope(actor, eligible);
+```
+
+After
+
+```java
+UUID actor = resolveActor(authentication);
+
+var profile = write
+        ? profiles.findForUpdate(actor)
+        : profiles.find(actor);
+var eligible = profile
+        .filter(Profile::isActive)
+        .orElseThrow();
+
+return new Scope(actor, eligible);
+```
 
 ## R07 — Descriptive Naming
 
@@ -696,14 +723,34 @@ intended contract. Database columns and JSON fields may use different names.
 For every record with components, put the opening parenthesis on the
 declaration line. Put each component on its own line and align the closing
 parenthesis with the declaration. Apply the same format to top-level, nested,
-and local records, including single-component records. Keep component
-annotations on their own lines. Configure any formatter to preserve this
-layout.
+and local records, including single-component records. Treat each component
+and its annotations as a block. Place annotations on separate lines directly
+above their component. Put exactly one blank line between adjacent blocks.
+The first block starts on the next line after the opening parenthesis, and the
+closing parenthesis follows the last block on the next line. Configure any
+formatter to preserve this layout.
+
+Before
 
 ```java
 record RatePeriod(
+        @NotNull
         UUID id,
         LocalDate start,
+        LocalDate end
+) {
+}
+```
+
+After
+
+```java
+record RatePeriod(
+        @NotNull
+        UUID id,
+
+        LocalDate start,
+
         LocalDate end
 ) {
 }

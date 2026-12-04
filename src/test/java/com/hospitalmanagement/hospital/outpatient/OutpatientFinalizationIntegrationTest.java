@@ -45,6 +45,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         UUID firstRoom = room(operator);
         UUID secondRoom = room(operator);
         UUID medication = medication();
+
         JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "PRIORITY"),
                 List.of(firstRoom, secondRoom), "SERVICE");
         UUID visit = id(paid, "id");
@@ -55,6 +56,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         get(INTAKE + "/medications?size=100", secondDoctor.actor())
                 .andExpect(jsonPath("$.data[*].id", hasItem(medication.toString())));
         get(INTAKE + "/medications", registrar).andExpect(status().isForbidden());
+
         UUID draft = UUID.randomUUID();
         String secondRx = prescriptions(second) + "/" + draft;
         Map<String, ?> draftRequest = Map.of("requestId", draft, "items", List.of(item(medication, 3)));
@@ -76,6 +78,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         send(put(secondRx), secondDoctor.actor(), Map.of(
                 "expectedRevision", 1, "items", List.of(item(medication, 9))
         )).andExpect(status().isConflict());
+
         UUID replacement = UUID.randomUUID();
         post(secondRx + "/replacement", secondDoctor.actor(), Map.of(
                 "requestId", replacement, "reason", "Synthetic instruction corrected",
@@ -84,6 +87,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
                 .andExpect(jsonPath("$.data.supersedesId").value(draft.toString()));
         get(secondRx, secondDoctor.actor()).andExpect(jsonPath("$.data.items[0].quantity").value(7))
                 .andExpect(jsonPath("$.data.status").value("superseded"));
+
         complete(second, secondDoctor);
 
         assertThat(id(review(visit, registrar), "responsibleEncounterId")).isEqualTo(first);
@@ -92,6 +96,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         send(put(prescriptions(first) + "/" + draft), firstDoctor.actor(), Map.of(
                 "expectedRevision", 1, "items", List.of(item(medication, 7))
         )).andExpect(status().isNotFound());
+
         UUID empty = UUID.randomUUID();
         String emptyPath = prescriptions(first) + "/" + empty;
         post(prescriptions(first), firstDoctor.actor(), Map.of("requestId", empty, "items", List.of()))
@@ -107,6 +112,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         post(emptyPath + "/discard", secondDoctor.actor(), Map.of(
                 "expectedRevision", 0, "reason", "Synthetic draft discarded"
         )).andExpect(status().isOk());
+
         assign(visit, first, operator, firstDoctor);
         UUID firstPrescription = UUID.randomUUID();
         post(prescriptions(first), firstDoctor.actor(), Map.of(
@@ -115,6 +121,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         jdbc.update("UPDATE medications SET generic_name = 'Renamed synthetic catalog label' WHERE id = ?",
                 medication);
         writeChart(first, firstDoctor.actor(), null);
+
         String firstSignature = prescriptions(first) + "/" + firstPrescription + "/signature";
         String firstCompletion = ROOM_CARE + first + "/completion";
         List<Integer> closingRace = race(
@@ -165,6 +172,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM outpatient_finalizations WHERE visit_id = ?", Integer.class, visit
         )).isEqualTo(1);
+
         jdbc.update("UPDATE doctors SET license_expires_on = DATE '2000-01-01' WHERE id = ?",
                 firstDoctor.id());
         get(prescriptions(first) + "/" + firstPrescription, firstDoctor.actor())
@@ -181,6 +189,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         Doctor closing = doctor();
         UUID firstRoom = room(operator);
         UUID lastRoom = room(operator);
+
         JsonNode paid = pay(registrar, cashier(), issueAndCall(registrar, "PRIORITY"),
                 List.of(firstRoom, lastRoom), "SERVICE");
         UUID visit = id(paid, "id");
@@ -188,6 +197,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         UUID last = id(roomFrom(paid, lastRoom), "encounterId");
         get(visitPath(visit) + "/finalization-review", operator)
                 .andExpect(jsonPath("$.data.blockers[*].code", hasItem("RESPONSIBLE_DOCTOR_UNASSIGNED")));
+
         assign(visit, last, operator, closing);
         Map<String, ?> beforeSkip = decision(review(visit, closing.actor()));
         assertThat(race(
@@ -197,11 +207,13 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
                         Map.of("reason", "Synthetic patient requested skip"))
                         .andReturn().getResponse().getStatus()
         )).containsExactly(409, 200);
+
         JsonNode review = review(visit, closing.actor());
         assertThat(id(review, "responsibleEncounterId")).isEqualTo(last);
         Map<String, ?> decision = decision(review);
         post(visitPath(visit) + "/finalization", operator, decision).andExpect(status().isForbidden());
         post(visitPath(visit) + "/finalization", closing.actor(), decision).andExpect(status().isCreated());
+
         JsonNode history = data(get(visitPath(visit) + "/finalization", closing.actor())
                 .andExpect(status().isOk()));
         JsonNode skipped = history.get("evidence").get("rooms").valueStream()
@@ -221,10 +233,12 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         Actor verifier = actor(3);
         Doctor doctor = doctor();
         UUID room = room(operator);
+
         JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "PRIORITY"),
                 List.of(room), "SERVICE");
         UUID visit = id(paid, "id");
         UUID encounter = open(paid, room, operator, doctor);
+
         UUID service = ancillaryService(performer, verifier);
         String orderPath = ROOM_CARE + encounter + "/ancillary-orders";
         var orderCommand = MockMvcRequestBuilders.post(orderPath)
@@ -234,6 +248,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
                         "clinicalRequest", "Synthetic imaging request"))
                 .andExpect(status().isCreated()));
         UUID order = id(ordered.get("order"), "id");
+
         JsonNode pending = review(visit, doctor.actor());
         assertThat(pending.get("canFinalize").asBoolean()).isFalse();
         post(visitPath(visit) + "/finalization", doctor.actor(), decision(pending))
@@ -246,11 +261,13 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
                         .header("Idempotency-Key", UUID.randomUUID()), cashier,
                 Map.of("expectedRevision", revision, "orderIds", List.of(order), "receivedVnd", 12000))
                 .andExpect(status().isCreated());
+
         String work = INTAKE + "/ancillary/services/" + service + "/orders/" + order;
         post(work + "/start", performer, null).andExpect(status().isOk());
         post(work + "/performance", performer, null).andExpect(status().isOk());
         report(work, performer, verifier, Map.of("expectedRevision", 0, "text", "Synthetic report."));
         complete(encounter, doctor);
+
         JsonNode previous = review(visit, doctor.actor());
         Map<String, ?> initialDecision = decision(previous);
         JsonNode correction = data(send(put(work + "/result-draft"), performer,
@@ -281,12 +298,14 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         Actor registrar = actor(3);
         Actor operator = actor(3);
         UUID room = room(operator);
+
         JsonNode paid = pay(registrar, cashier(), issueAndCall(registrar, "PRIORITY"),
                 List.of(room), "SERVICE");
         UUID visit = id(paid, "id");
         UUID encounter = id(roomFrom(paid, room), "encounterId");
         post(ROOM_CARE + encounter + "/skip", operator, Map.of("reason", "Synthetic skip"))
                 .andExpect(status().isOk());
+
         get(visitPath(visit) + "/finalization-review", registrar)
                 .andExpect(jsonPath("$.data.blockers[*].code", hasItem("NO_COMPLETED_ROOM")))
                 .andExpect(jsonPath("$.data.blockers[*].code", hasItem("RESPONSIBLE_DOCTOR_UNASSIGNED")))

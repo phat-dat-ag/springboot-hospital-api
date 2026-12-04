@@ -55,7 +55,10 @@ class FinalizationService {
     @Transactional
     public Review review(UUID visitId, JwtAuthenticationToken auth) {
         UUID actor = EncounterAccess.actorId(auth);
-        UUID doctor = EncounterAccess.hasRole(auth, "ROLE_DOCTOR") ? doctor(auth, actor) : null;
+        UUID doctor = EncounterAccess.hasRole(auth, "ROLE_DOCTOR")
+                ? doctor(auth, actor)
+                : null;
+
         VisitState visit = paidVisit(visitId, false);
         List<RoomOutcome> rooms = finalizationRepository.outcomes(visitId);
         RoomOutcome responsible = responsibleRoom(rooms);
@@ -68,26 +71,47 @@ class FinalizationService {
             var signed = stored.get().view();
             clinical = clinical && signed.signedBy().equals(actor);
             Evidence evidence = clinical && signed.evidence() != null
-                    ? signed.evidence() : operationalEvidence(rooms);
+                    ? signed.evidence()
+                    : operationalEvidence(rooms);
+
             if (clinical) {
                 auditRead(visit, actor, "signed_finalization_reviewed");
             }
-            return new Review(visitId, signed.responsibleEncounterId(), signed.physicianId(),
-                    true, false, null, List.of(), evidence);
+
+            return new Review(
+                    visitId,
+                    signed.responsibleEncounterId(),
+                    signed.physicianId(),
+                    true,
+                    false,
+                    null,
+                    List.of(),
+                    evidence
+            );
         }
 
         List<Blocker> blockers = blockers(visitId, rooms, responsible);
-        Evidence evidence = clinical ? new Evidence(rooms, finalizationRepository.evidence(visitId))
+        Evidence evidence = clinical
+                ? new Evidence(rooms, finalizationRepository.evidence(visitId))
                 : operationalEvidence(rooms);
+
         if (clinical) {
             auditRead(visit, actor, "outpatient_finalization_reviewed");
         } else {
             blockers = operationalBlockers(blockers);
         }
+
         String token = clinical ? reviewToken(visitId, evidence) : null;
-        return new Review(visitId, responsible == null ? null : responsible.encounterId(),
-                responsible == null ? null : responsible.doctorId(), false,
-                clinical && blockers.isEmpty(), token, blockers, evidence);
+        return new Review(
+                visitId,
+                responsible == null ? null : responsible.encounterId(),
+                responsible == null ? null : responsible.doctorId(),
+                false,
+                clinical && blockers.isEmpty(),
+                token,
+                blockers,
+                evidence
+        );
     }
 
     @Transactional
@@ -96,10 +120,12 @@ class FinalizationService {
     ) {
         UUID actor = EncounterAccess.actorId(auth);
         UUID doctor = doctor(auth, actor);
+
         if (request.conclusion().indexOf(0) >= 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
         String conclusion = request.conclusion().strip();
+
         VisitState visit = paidVisit(visitId, true);
 
         var committed = finalizationRepository.find(visitId);
@@ -124,6 +150,7 @@ class FinalizationService {
         if (!doctor.equals(responsible.doctorId())) {
             throw new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED);
         }
+
         patientRepository.findByIdForUpdate(visit.patientId())
                 .filter(patient -> patient.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
@@ -136,6 +163,7 @@ class FinalizationService {
         if (!blockers.isEmpty()) {
             throw blocked(blockers);
         }
+
         Evidence evidence = new Evidence(rooms, finalizationRepository.evidence(visitId));
         String snapshot = objectMapper.writeValueAsString(evidence);
         String token = OutpatientEvidenceDigest.sha256(visitId + ":" + snapshot);
@@ -143,21 +171,35 @@ class FinalizationService {
             throw new BusinessException(ErrorCode.OUTPATIENT_REVIEW_STALE);
         }
 
-        finalizationRepository.insert(visitId, responsible.encounterId(), doctor, actor,
-                request.requestId(), token, conclusion, snapshot);
+        finalizationRepository.insert(
+                visitId,
+                responsible.encounterId(),
+                doctor,
+                actor,
+                request.requestId(),
+                token,
+                conclusion,
+                snapshot
+        );
         outpatientAuditRepository.recordSignature(actor, visit.patientId(), ENTITY,
                 visitId, "outpatient_visit_finalized");
-        return new OutpatientWriteResult<>(finalizationRepository.find(visitId).orElseThrow().view(), false);
+
+        return new OutpatientWriteResult<>(
+                finalizationRepository.find(visitId).orElseThrow().view(),
+                false
+        );
     }
 
     @Transactional
     public FinalizedVisit history(UUID visitId, JwtAuthenticationToken auth) {
         UUID actor = EncounterAccess.actorId(auth);
         UUID doctor = doctor(auth, actor);
+
         VisitState visit = paidVisit(visitId, false);
         var stored = finalizationRepository.find(visitId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         requireSigner(stored.view(), actor, doctor);
+
         auditRead(visit, actor, "outpatient_finalization_read");
         return stored.view();
     }
@@ -211,6 +253,7 @@ class FinalizationService {
                 blockers.add(new Blocker("ROOM_UNRESOLVED", room.encounterId()));
             }
         }
+
         roomCareStore.unresolvedRequiredForVisit(visit).forEach(order ->
                 blockers.add(new Blocker("ANCILLARY_RESULTS_PENDING", order))
         );
