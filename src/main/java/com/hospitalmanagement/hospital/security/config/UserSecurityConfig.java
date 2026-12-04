@@ -194,6 +194,16 @@ public class UserSecurityConfig {
                         HttpMethod.HEAD, "/api/v1/hospital/outpatient/visits/*/progress"
                 ).hasAnyRole("STAFF", "DOCTOR")
 
+                .requestMatchers("/api/v1/hospital/outpatient/visits/*/finalization-review")
+                .hasAnyRole("STAFF", "DOCTOR")
+
+                .requestMatchers(
+                        "/api/v1/hospital/outpatient/visits/*/finalization",
+                        "/api/v1/hospital/outpatient/medications",
+                        "/api/v1/hospital/outpatient/room-encounters/*/prescriptions",
+                        "/api/v1/hospital/outpatient/room-encounters/*/prescriptions/**"
+                ).hasRole("DOCTOR")
+
                 .requestMatchers(
                         "/api/v1/hospital/outpatient/ancillary/catalog",
                         "/api/v1/hospital/outpatient/room-encounters/*/ancillary-orders",

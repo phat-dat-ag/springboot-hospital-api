@@ -224,6 +224,7 @@ public class RoomCareService {
                 }
 
                 requireAncillaryResolved(encounter, false);
+                requirePrescriptionsResolved(encounter);
                 roomCareStore.changeStatus(state, "skipped", actor, reason.strip());
                 transition(state, "cancelled", actor, "room_skipped_patient_request");
                 audit(state, actor, "room_skipped_patient_request");
@@ -269,6 +270,7 @@ public class RoomCareService {
             case COMPLETE -> {
                 requireStatus(current, "in_progress");
                 requireAncillaryResolved(encounter, true);
+                requirePrescriptionsResolved(encounter);
                 CompletionRequirements.require(
                         medicalEncounterRepository, encounter, current.startedAt(), state.conclusion(),
                         clinicClock.instant()
@@ -392,6 +394,16 @@ public class RoomCareService {
                     ErrorCode.ANCILLARY_RESULTS_PENDING,
                     new APIError(details)
             );
+        }
+    }
+
+    private void requirePrescriptionsResolved(UUID encounter) {
+        var drafts = roomCareStore.prescriptionDrafts(encounter);
+        if (!drafts.isEmpty()) {
+            var details = drafts.stream().map(id -> new APIError.ErrorDetail(
+                    "prescriptionId", "PRESCRIPTION_DRAFT_PENDING", id.toString()
+            )).toList();
+            throw new BusinessException(ErrorCode.PRESCRIPTION_DRAFT_PENDING, new APIError(details));
         }
     }
 

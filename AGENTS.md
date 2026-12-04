@@ -79,6 +79,7 @@ It governs production and test code. Use explicit visibility for handwritten
 methods, constructors, and non-entity fields. Keep package access only for
 documented boundaries or framework conventions. Apply the entity-field,
 record component, and dependency naming rules during the final review.
+Follow R06 and R22 for blank lines between method steps and record components.
 
 For package moves, verify imports and qualified references, Spring and JPA
 discovery, bean selection, transaction and security proxies, and unchanged

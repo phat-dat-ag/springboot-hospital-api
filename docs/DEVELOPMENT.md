@@ -15,10 +15,11 @@ From the Hospital directory in PowerShell, the wrapper command is `.\mvnw.cmd -B
 | `CLINICAL_ENCOUNTER_TESTS=true` | `clinical_encounter_test`; `CLINICAL_ENCOUNTER_JDBC_URL`, `CLINICAL_ENCOUNTER_DB_USER`, `CLINICAL_ENCOUNTER_DB_PASSWORD` | `OutpatientRegistrationIntegrationTest` covers replay, duplicate visits, concurrency, and rollback. `EncounterStatusIntegrationTest` covers expected state, independent completion prerequisites, revision races, and audit rollback. Both use real PostgreSQL and mock User lookup. |
 | `CLINICAL_REGISTRATION_TESTS=true` | `clinical_registration_test`; `CLINICAL_REGISTRATION_JDBC_URL`, `CLINICAL_REGISTRATION_DB_USER`, `CLINICAL_REGISTRATION_DB_PASSWORD` | `PatientRegistrationIntegrationTest` exercises controller/service behavior and PostgreSQL writes, including duplicate MRN and rollback. |
 | `CLINICAL_SEARCH_TESTS=true` | `clinical_search_test`; `CLINICAL_SEARCH_JDBC_URL`, `CLINICAL_SEARCH_DB_USER`, `CLINICAL_SEARCH_DB_PASSWORD` | `PatientSearchIntegrationTest` checks real PostgreSQL querying, authorization fixtures, and access auditing. |
-| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V19 upgrade with synthetic clinical and replay records. |
+| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V20 upgrade with synthetic clinical and replay records. |
 | `CLINICAL_INTAKE_TESTS=true` | Fresh `clinical_intake_test`; `CLINICAL_INTAKE_JDBC_URL`, `CLINICAL_INTAKE_DB_USER`, `CLINICAL_INTAKE_DB_PASSWORD` | `OutpatientIntakeIntegrationTest` uses the real Hospital routes, JWT authority conversion and PostgreSQL, with a test JWT decoder and controllable clinic clock. |
 | `CLINICAL_ROOM_TESTS=true` | Fresh `clinical_room_test`; `CLINICAL_ROOM_JDBC_URL`, `CLINICAL_ROOM_DB_USER`, `CLINICAL_ROOM_DB_PASSWORD` | `ManagedRoomCareIntegrationTest` uses the real intake and room API routes, PostgreSQL, a test JWT decoder, and a stub for User account eligibility. |
 | `CLINICAL_ANCILLARY_TESTS=true` | Fresh `clinical_ancillary_test`; `CLINICAL_ANCILLARY_JDBC_URL`, `CLINICAL_ANCILLARY_DB_USER`, `CLINICAL_ANCILLARY_DB_PASSWORD` | `AncillaryWorkflowIntegrationTest` exercises paid intake through verified ancillary work on real PostgreSQL, with a test JWT decoder and User eligibility stub. |
+| `CLINICAL_FINALIZATION_TESTS=true` | Fresh `clinical_finalization_test`; `CLINICAL_FINALIZATION_JDBC_URL`, `CLINICAL_FINALIZATION_DB_USER`, `CLINICAL_FINALIZATION_DB_PASSWORD` | `OutpatientFinalizationIntegrationTest` exercises paid intake, room prescriptions, last-room skip, clinical review, signing, and finalized history through MockMvc and PostgreSQL. |
 | `HOSPITAL_DATABASE_TESTS=true` | Configured PostgreSQL plus standard Hospital application settings | `PostgresStartupTest` checks application startup and database connectivity. |
 
 After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest' test` from Hospital in PowerShell.
@@ -199,6 +200,35 @@ Revoke a grant by setting `ended_by_user_id` and `ended_at` on its active row.
 Changes to catalog prices apply to future orders. Keep prior clinical and
 financial evidence through the recorded order and approval values.
 Follow the [authenticated two-room scenario](API12-MANAGED-ANCILLARY-SERVICES.md#synthetic-two-room-example).
+
+## Phase 4 prescription and finalization verification
+
+Enable the finalization and regression gates using separate disposable
+databases. The finalization suite provisions its own synthetic catalog,
+physicians, room operator grants, and cashier assignment. For a manual run,
+use the prior phase fixtures and add an active medication to that disposable
+database:
+
+```sql
+WITH category AS (
+    INSERT INTO medication_categories(code, name)
+    VALUES ('SYNTHETIC-RX', 'Synthetic fixture') RETURNING id
+)
+INSERT INTO medications(category_id, code, generic_name, dosage_form, strength)
+SELECT id, 'SYNTHETIC-DEMO', 'Synthetic demo medication', 'Demo form', 'Demo strength'
+FROM category;
+```
+
+From the Hospital module, run the gated integration suite and capture Spring's
+generated OpenAPI with the application test fixture:
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=OutpatientFinalizationIntegrationTest,AncillaryWorkflowIntegrationTest,ManagedRoomCareIntegrationTest,OutpatientIntakeIntegrationTest,ClinicalSchemaMigrationTest,PostgresStartupTest,OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest,OpenApiDocumentationTest' '-Dhospital.openapi.snapshot=target/hospital-openapi.json' test
+```
+
+Follow the [synthetic Phase 4 sequence](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#synthetic-sequence)
+for an authenticated manual check. The Maven resource path and Compose
+Flyway mount both use the parent Hospital migration directory.
 
 ## Authentication and User lookup failures
 
