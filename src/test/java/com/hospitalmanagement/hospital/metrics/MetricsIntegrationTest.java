@@ -2,6 +2,7 @@ package com.hospitalmanagement.hospital.metrics;
 
 import com.hospitalmanagement.hospital.logging.RequestLoggingConfiguration;
 import com.hospitalmanagement.hospital.logging.filter.RequestLoggingFilter;
+
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.apache.catalina.connector.Connector;
@@ -10,23 +11,33 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
-import org.springframework.context.annotation.*;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.core.userdetails.*;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
-import java.net.http.*;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.concurrent.Callable;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.config.Customizer.withDefaults;
 
 /**
@@ -72,8 +83,9 @@ class MetricsIntegrationTest {
             assertThat(scrape).doesNotContain("secret-one", "secret-two", "query-secret", "private-exception-secret",
                     "metrics-correlation-secret", "metrics-fixture", "fixture-password", "correlationId", "traceId");
             for (int i = 0; i < 100 && registry.find("http.server.requests").tag("uri", "/probe/{id}")
-                    .timers().stream().mapToLong(Timer::count).sum() < 2; i++)
+                    .timers().stream().mapToLong(Timer::count).sum() < 2; i++) {
                 Thread.sleep(10);
+            }
             assertThat(registry.find("http.server.requests").tag("uri", "/probe/{id}")
                     .timers().stream().mapToLong(Timer::count).sum()).isEqualTo(2);
             assertThat(registry.find("http.server.requests").tags("uri", "/async-probe", "status", "200").timer().count()).isEqualTo(1);
@@ -87,22 +99,29 @@ class MetricsIntegrationTest {
             });
         } finally {
             ((ch.qos.logback.classic.LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory()).stop();
-            if (previous == null) System.clearProperty("APP_LOG_DIR");
-            else System.setProperty("APP_LOG_DIR", previous);
+            if (previous == null) {
+                System.clearProperty("APP_LOG_DIR");
+            } else {
+                System.setProperty("APP_LOG_DIR", previous);
+            }
         }
     }
 
     private HttpResponse<String> send(HttpClient client, int port, String path, String auth, boolean post, int status) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("X-Correlation-ID", "metrics-correlation-secret");
-        if (auth != null) builder.header("Authorization", auth);
-        if (post) builder.POST(HttpRequest.BodyPublishers.noBody());
+        if (auth != null) {
+            builder.header("Authorization", auth);
+        }
+        if (post) {
+            builder.POST(HttpRequest.BodyPublishers.noBody());
+        }
         var result = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(result.statusCode()).as(path).isEqualTo(status);
         return result;
     }
 
-    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    @TestConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     @Import({MetricsConfiguration.class, MetricsEndpointConfiguration.class,
             RequestLoggingFilter.class, RequestLoggingConfiguration.class, Probe.class})
@@ -122,7 +141,7 @@ class MetricsIntegrationTest {
         }
     }
 
-    @org.springframework.boot.test.context.TestComponent
+    @TestComponent
     @RestController
     static class Probe {
         @GetMapping("/probe/{id}")
@@ -151,7 +170,7 @@ class MetricsIntegrationTest {
         }
 
         @PostMapping("/auth/refresh")
-        void refresh(jakarta.servlet.http.HttpServletResponse response) {
+        void refresh(HttpServletResponse response) {
             response.setStatus(401);
         }
     }

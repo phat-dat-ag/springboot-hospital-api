@@ -96,9 +96,11 @@ class InternalClientMetricsTest {
             server.stop(0);
             ((LoggerContext) LoggerFactory.getILoggerFactory()).stop();
 
-            if (previous == null)
+            if (previous == null) {
                 System.clearProperty("APP_LOG_DIR");
-            else System.setProperty("APP_LOG_DIR", previous);
+            } else {
+                System.setProperty("APP_LOG_DIR", previous);
+            }
         }
     }
 

@@ -2,7 +2,7 @@ package com.hospitalmanagement.hospital.controller;
 
 import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDocumentationRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
-import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
+import com.hospitalmanagement.hospital.encounter.clinical.repository.DiagnosisRepository;
 import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterReadRepository;
 import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
@@ -49,13 +49,13 @@ class HospitalFoundationTest {
     private PatientSearchService patientSearchService;
 
     @MockitoBean
-    private PatientDemographicsService demographics;
+    private PatientDemographicsService patientDemographicsService;
 
     @MockitoBean
     private EncounterStatusService encounterStatusService;
 
     @MockitoBean
-    private PatientService patients;
+    private PatientService patientService;
 
     @Autowired
     private MockMvc mvc;

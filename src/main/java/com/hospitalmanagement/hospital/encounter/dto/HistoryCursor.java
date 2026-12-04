@@ -9,7 +9,10 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
-public record HistoryCursor(Instant time, UUID id) {
+public record HistoryCursor(
+        Instant time,
+        UUID id
+) {
     private static final Instant MIN = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant MAX = Instant.parse("9999-12-31T23:59:59.999999Z");
 

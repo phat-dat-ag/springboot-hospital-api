@@ -3,7 +3,7 @@ package com.hospitalmanagement.hospital.metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class SecurityMetricsTest {
     @Test

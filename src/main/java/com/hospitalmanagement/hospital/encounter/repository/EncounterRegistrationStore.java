@@ -43,7 +43,7 @@ public class EncounterRegistrationStore {
     private final EncounterStatusHistoryRepository encounterStatusHistoryRepository;
     private final ClinicalAuditLogRepository clinicalAuditLogRepository;
     private final DoctorEligibility doctorEligibility;
-    private final OpenEncounterLookup openEncounters;
+    private final OpenEncounterLookup openEncounterLookup;
     private final Clock clinicClock;
 
     public Optional<EncounterRegistrationResponse> replay(
@@ -110,7 +110,7 @@ public class EncounterRegistrationStore {
             throw new BusinessException(ErrorCode.ENCOUNTER_SCHEDULE_INVALID);
         }
 
-        if (openEncounters.exists(patient.getId(), visitDate)) {
+        if (openEncounterLookup.exists(patient.getId(), visitDate)) {
             throw new BusinessException(ErrorCode.ENCOUNTER_OPEN_VISIT);
         }
 

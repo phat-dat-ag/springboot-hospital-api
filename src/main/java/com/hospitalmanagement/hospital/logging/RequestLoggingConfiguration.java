@@ -1,13 +1,17 @@
 package com.hospitalmanagement.hospital.logging;
 
 import com.hospitalmanagement.hospital.logging.filter.RequestLoggingFilter;
-import jakarta.servlet.*;
+
 import lombok.NonNull;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletListenerRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.ServletRequestEvent;
+import jakarta.servlet.ServletRequestListener;
 
 /**
  * Explicit ERROR/ASYNC registration is essential: a filter annotation alone is insufficient.

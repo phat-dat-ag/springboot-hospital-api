@@ -33,8 +33,9 @@ public class MetricsEndpointConfiguration {
             @Value("${app.metrics.listener.address:0.0.0.0}")
             String address
     ) {
-        if (port < 0 || port > 65535)
+        if (port < 0 || port > 65535) {
             throw new IllegalArgumentException("Invalid metrics listener port");
+        }
 
         Connector connector = new Connector(
                 TomcatServletWebServerFactory.DEFAULT_PROTOCOL

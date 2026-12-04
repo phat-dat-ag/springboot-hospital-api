@@ -116,14 +116,17 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
             public <T> void postProcess(NativeWebRequest req, Callable<T> task, Object result) {
                 MdcScope active = scope.get();
 
-                if (active != null) active.close();
+                if (active != null) {
+                    active.close();
+                }
 
                 scope.remove();
             }
         });
 
-        if (!response.isCommitted())
+        if (!response.isCommitted()) {
             response.setHeader(HEADER_NAME, current.correlationId);
+        }
 
         try (MdcScope ignored = new MdcScope(current, true)) {
             current.captureTrace();
@@ -163,8 +166,9 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
 
                     current.async = true;
 
-                    if (current.listenerRegistered.compareAndSet(false, true))
+                    if (current.listenerRegistered.compareAndSet(false, true)) {
                         context.addListener(current);
+                    }
 
                     return context;
                 }
@@ -193,8 +197,9 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
      * Servlet request destruction is the fallback after the container has finalized an error.
      */
     public static void completeRequest(ServletRequest request) {
-        if (request.getAttribute(STATE) instanceof RequestState state)
+        if (request.getAttribute(STATE) instanceof RequestState state) {
             state.complete();
+        }
     }
 
     public static boolean recordHandledFailure(
@@ -214,8 +219,9 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         if (request.getAttribute(STATE) instanceof RequestState state
                 && code != null
                 && code.matches("[A-Z][A-Z0-9_]{0,63}")
-        )
+        ) {
             state.errorCode = code;
+        }
     }
 
     /**
@@ -240,14 +246,18 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         }
     }
 
-    private record ValidationDetails(String field, List<String> allowedValues) {
+    private record ValidationDetails(
+            String field,
+            List<String> allowedValues
+    ) {
     }
 
     private static String singleHeader(HttpServletRequest request, String name) {
         var values = request.getHeaders(name);
 
-        if (values == null || !values.hasMoreElements())
+        if (values == null || !values.hasMoreElements()) {
             return null;
+        }
 
         String value = values.nextElement();
 
@@ -300,13 +310,15 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
             // No forwarded headers, arbitrary User-Agent, cookies, query, path or body are captured.
             String peer = request.getRemoteAddr();
 
-            if (peer != null && peer.matches("[0-9a-fA-F:.%]{1,64}"))
+            if (peer != null && peer.matches("[0-9a-fA-F:.%]{1,64}")) {
                 fields.put("peerAddress", peer);
+            }
 
             String protocol = request.getProtocol();
 
-            if (protocol != null && protocol.matches("HTTP/[0-9.]{1,8}"))
+            if (protocol != null && protocol.matches("HTTP/[0-9.]{1,8}")) {
                 fields.put("protocol", protocol);
+            }
 
             String parent = singleHeader(request, "traceparent");
 
@@ -332,11 +344,13 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         }
 
         private void captureTrace() {
-            if (MDC.get("traceId") != null)
+            if (MDC.get("traceId") != null) {
                 traceId = MDC.get("traceId");
+            }
 
-            if (MDC.get("spanId") != null)
+            if (MDC.get("spanId") != null) {
                 spanId = MDC.get("spanId");
+            }
         }
 
         private void captureRoute(HttpServletRequest current) {
@@ -351,22 +365,27 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         }
 
         private void complete() {
-            if (!logged.compareAndSet(false, true))
+            if (!logged.compareAndSet(false, true)) {
                 return;
+            }
 
             try (MdcScope ignored = new MdcScope(this)) {
                 captureRoute(request);
 
                 int status = response.getStatus();
                 // Fallback only when no actual error status has been set at final completion.
-                if ((failure != null || timedOut) && !response.isCommitted() && status < 400) status = 500;
-                if (metrics != null)
+                if ((failure != null || timedOut) && !response.isCommitted() && status < 400) {
+                    status = 500;
+                }
+
+                if (metrics != null) {
                     metrics.completed(
                             method(),
                             route,
                             request.getRequestURI().startsWith("/internal/"),
                             status
                     );
+                }
 
                 String outcome = status >= 500 ? "server_error" : status >= 400 ? "client_error"
                         : status >= 100 && status < 400 ? "success" : "unknown";
@@ -390,8 +409,9 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
                         .addKeyValue("outcome", outcome).addKeyValue("error.category", category)
                         .addKeyValue("asyncTimedOut", timedOut);
 
-                if (errorCode != null)
+                if (errorCode != null) {
                     event.addKeyValue("errorCode", errorCode);
+                }
 
                 ValidationDetails validation = validationDetails;
                 if (validation != null) {
@@ -399,9 +419,10 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
                             .addKeyValue("validation.allowed_values", validation.allowedValues());
                 }
 
-                if (failure != null)
+                if (failure != null) {
                     event.addKeyValue("error.type", failure.getClass().getName())
                             .setCause(failure);
+                }
 
                 event.log(status >= 500
                         ? "API request failed"
@@ -453,20 +474,25 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
 
             state.metadata.forEach(MDC::put);
 
-            if (state.traceId != null)
+            if (state.traceId != null) {
                 MDC.put("traceId", state.traceId);
+            }
 
-            if (state.spanId != null)
+            if (state.spanId != null) {
                 MDC.put("spanId", state.spanId);
+            }
         }
 
         @Override
         public void close() {
             MDC.clear();
-            if (previous != null) previous.forEach((key, value) -> {
-                if (!discardOwned || !OWNED.contains(key))
-                    MDC.put(key, value);
-            });
+            if (previous != null) {
+                previous.forEach((key, value) -> {
+                    if (!discardOwned || !OWNED.contains(key)) {
+                        MDC.put(key, value);
+                    }
+                });
+            }
         }
     }
 }

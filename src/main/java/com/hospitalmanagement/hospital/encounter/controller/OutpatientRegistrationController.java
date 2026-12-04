@@ -39,8 +39,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Validated
 public class OutpatientRegistrationController extends BaseController {
-    private final DoctorSelectionService doctors;
-    private final EncounterRegistrationService registrations;
+    private final DoctorSelectionService doctorSelectionService;
+    private final EncounterRegistrationService encounterRegistrationService;
 
     @GetMapping("/doctors")
     @Operation(summary = "Search verified eligible outpatient doctors as STAFF")
@@ -56,7 +56,7 @@ public class OutpatientRegistrationController extends BaseController {
             @RequestParam(defaultValue = "10") @Min(1) @Max(20) int size
     ) {
         return success(
-                doctors.search(name, after, size),
+                doctorSelectionService.search(name, after, size),
                 ResponseEntity.ok().cacheControl(CacheControl.noStore())
         );
     }
@@ -78,7 +78,11 @@ public class OutpatientRegistrationController extends BaseController {
             @Valid @RequestBody RegisterEncounterRequest request,
             JwtAuthenticationToken authentication
     ) {
-        var result = registrations.register(authentication.getToken().getSubject(), key, request);
+        var result = encounterRegistrationService.register(
+                authentication.getToken().getSubject(),
+                key,
+                request
+        );
         var status = result.replay() ? HttpStatus.OK : HttpStatus.CREATED;
 
         return ResponseEntity.status(status)

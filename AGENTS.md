@@ -74,43 +74,15 @@ Do not invent business rules, security permissions, database relationships, or e
 
 ## 3. Mandatory Java Code Style
 
-The authoritative Java formatting document is:
+**Read [the Java style guide](docs/java-code-style.md) before every Java coding task.**
+It governs production and test code. Check explicit visibility, entity
+annotations, record component layout, and injected service and repository
+names as part of the final review.
 
-`docs/java-code-style.md`
-
-**Reading this document is mandatory before every Java coding task.**
-
-Follow all applicable rules defined in that document, including R01–R19.
-
-The style guide takes precedence over generic formatting preferences in this file.
-
-Key requirements include:
-
-- Four-space indentation.
-- One statement per line.
-- Braces for control-flow statements.
-- Explicit imports instead of wildcard imports.
-- Logical blank lines between code sections.
-- Annotations placed on separate lines.
-- Readable method declarations and argument lists.
-- Clearly formatted multiline boolean expressions.
-- Readable Stream pipelines and fluent method chains.
-- Consistent wrapping of nested lambdas.
-- Descriptive identifiers.
-- No unnecessary fully qualified class names in source code.
-- No trailing whitespace.
-
-Target approximately 80 characters per line.
-
-Use 100 characters as the normal maximum.
-
-Allow up to 120 characters only for exceptional, difficult-to-split constructs as permitted by the style guide.
-
-Readability takes priority over minimizing line count.
-
-Do not compress complex expressions simply because they fit within 100 characters.
-
-Apply the same standards to production code and test code.
+For package moves, verify imports and qualified references, Spring and JPA
+discovery, bean selection, transaction and security proxies, and unchanged
+serialization and API contracts. Compile production and test code and run
+the relevant wiring and behavior checks.
 
 ### 3.1 Java Version Compatibility
 
@@ -118,7 +90,6 @@ The audited repository currently has:
 
 - Maven compiler target: Java 17.
 - Docker build/runtime: Java 21.
-- Coding style documentation oriented toward Java 21.
 
 Use only Java language features supported by the effective Maven compiler configuration.
 
@@ -465,9 +436,13 @@ Preferred patterns include:
 
 - `@Getter` where appropriate.
 - `@RequiredArgsConstructor` for constructor injection.
-- `@FieldDefaults` where consistent with the feature.
-- `@FieldNameConstants` when field-name constants are actually consumed.
 - Targeted builders when they improve object construction.
+
+Every JPA entity uses the required `@FieldDefaults` and
+`@FieldNameConstants` settings in the Java style guide. Omit redundant
+`private` on instance fields covered by `@FieldDefaults`. Use deliberate
+visibility for entity types and handwritten members and for other Java
+classes. Keep intentional package access.
 
 Avoid `@Data` on JPA entities.
 
@@ -481,6 +456,7 @@ Use explicit mutation methods when they improve domain integrity.
 
 For Java records:
 
+- Put each component on a separate line, including in nested and local records.
 - Prefer immutable components.
 - Defensively copy mutable collections when appropriate.
 - Preserve validation semantics.
@@ -1075,7 +1051,7 @@ When modifying existing code, preserve its public behavior unless the task requi
 Before completing any implementation, verify:
 
 - [ ] `docs/java-code-style.md` was read.
-- [ ] Code follows applicable R01–R19 rules.
+- [ ] Code follows the applicable style guide rules, including dependency names and record layout.
 - [ ] SOLID and Clean Code principles are respected.
 - [ ] Names are descriptive and consistent.
 - [ ] No meaningful duplicated logic was introduced.

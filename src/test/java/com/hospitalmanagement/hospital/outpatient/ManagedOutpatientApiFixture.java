@@ -269,9 +269,15 @@ abstract class ManagedOutpatientApiFixture {
         }
     }
 
-    record Actor(UUID id, String bearer) {
+    record Actor(
+            UUID id,
+            String bearer
+    ) {
     }
 
-    record Doctor(UUID id, Actor actor) {
+    record Doctor(
+            UUID id,
+            Actor actor
+    ) {
     }
 }

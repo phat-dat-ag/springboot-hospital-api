@@ -79,10 +79,10 @@ class PatientDemographicsControllerTest {
     private JwtDecoder decoder;
 
     @MockitoBean
-    private PatientRepository patients;
+    private PatientRepository patientRepository;
 
     @MockitoBean
-    private MedicalRecordAccessLogRepository accessLogs;
+    private MedicalRecordAccessLogRepository medicalRecordAccessLogRepository;
 
     @BeforeEach
     void captureWorkflowLogs() {
@@ -99,7 +99,7 @@ class PatientDemographicsControllerTest {
     @Test
     void staffCanReadOnlyDemographicsAndAccessIsAudited() throws Exception {
         authenticate(3);
-        given(patients.findDemographicsByIdAndDeletedAtIsNull(PATIENT_ID))
+        given(patientRepository.findDemographicsByIdAndDeletedAtIsNull(PATIENT_ID))
                 .willReturn(Optional.of(demographics()));
 
         mvc.perform(get(PATH + PATIENT_ID).header(AUTHORIZATION, BEARER))
@@ -115,7 +115,7 @@ class PatientDemographicsControllerTest {
                 .andExpect(jsonPath("$.data.prescriptions").doesNotExist());
 
         var event = ArgumentCaptor.forClass(MedicalRecordAccessLog.class);
-        verify(accessLogs).saveAndFlush(event.capture());
+        verify(medicalRecordAccessLogRepository).saveAndFlush(event.capture());
 
         assertThat(event.getValue().getActorUserId()).isEqualTo(STAFF_ID);
         assertThat(event.getValue().getEntityId()).isEqualTo(PATIENT_ID);
@@ -140,7 +140,7 @@ class PatientDemographicsControllerTest {
         mvc.perform(get(PATH + PATIENT_ID).header(AUTHORIZATION, BEARER))
                 .andExpect(status().isForbidden());
 
-        verifyNoInteractions(patients, accessLogs);
+        verifyNoInteractions(patientRepository, medicalRecordAccessLogRepository);
     }
 
     @Test
@@ -156,7 +156,7 @@ class PatientDemographicsControllerTest {
         mvc.perform(get(PATH + "invalid").header(AUTHORIZATION, BEARER))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(patients, accessLogs);
+        verifyNoInteractions(patientRepository, medicalRecordAccessLogRepository);
     }
 
     @Test
@@ -166,15 +166,15 @@ class PatientDemographicsControllerTest {
         mvc.perform(get(PATH + PATIENT_ID).header(AUTHORIZATION, BEARER))
                 .andExpect(status().isNotFound());
 
-        verifyNoInteractions(accessLogs);
+        verifyNoInteractions(medicalRecordAccessLogRepository);
     }
 
     @Test
     void failsClosedWhenAuditCannotBeWritten() throws Exception {
         authenticate(3);
-        given(patients.findDemographicsByIdAndDeletedAtIsNull(PATIENT_ID))
+        given(patientRepository.findDemographicsByIdAndDeletedAtIsNull(PATIENT_ID))
                 .willReturn(Optional.of(demographics()));
-        given(accessLogs.saveAndFlush(any(MedicalRecordAccessLog.class)))
+        given(medicalRecordAccessLogRepository.saveAndFlush(any(MedicalRecordAccessLog.class)))
                 .willThrow(new DataAccessResourceFailureException("fixture"));
 
         mvc.perform(get(PATH + PATIENT_ID).header(AUTHORIZATION, BEARER))

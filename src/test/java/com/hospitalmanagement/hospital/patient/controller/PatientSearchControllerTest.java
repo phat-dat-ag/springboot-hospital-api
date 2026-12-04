@@ -50,10 +50,10 @@ class PatientSearchControllerTest {
     private MockMvc mvc;
 
     @MockitoBean
-    private PatientSearchService searches;
+    private PatientSearchService patientSearchService;
 
     @MockitoBean
-    private PatientService registrations;
+    private PatientService patientService;
 
     @MockitoBean
     private JwtDecoder decoder;
@@ -62,7 +62,7 @@ class PatientSearchControllerTest {
     void returnsStablePageDtoAndBindsDefaults() throws Exception {
         UUID patientId = UUID.randomUUID();
 
-        given(searches.searchPatients(any(), eq(ACTOR.toString())))
+        given(patientSearchService.searchPatients(any(), eq(ACTOR.toString())))
                 .willReturn(new PatientSearchResponse(
                         List.of(new PatientSummaryResponse(
                                 patientId,
@@ -95,7 +95,7 @@ class PatientSearchControllerTest {
 
         var criteria = ArgumentCaptor.forClass(PatientSearchRequest.class);
 
-        verify(searches).searchPatients(criteria.capture(), eq(ACTOR.toString()));
+        verify(patientSearchService).searchPatients(criteria.capture(), eq(ACTOR.toString()));
 
         assertThat(criteria.getValue()).isEqualTo(new PatientSearchRequest(
                 "LEARN-0001", null, null, 0, 20, "createdAt,desc"
@@ -104,7 +104,7 @@ class PatientSearchControllerTest {
 
     @Test
     void returnsEmptyPageAndBindsCombinedFiltersAndSort() throws Exception {
-        given(searches.searchPatients(any(), any()))
+        given(patientSearchService.searchPatients(any(), any()))
                 .willReturn(new PatientSearchResponse(List.of(), 2, 5, 0, 0));
 
         mvc.perform(get(PATH)
@@ -121,7 +121,7 @@ class PatientSearchControllerTest {
 
         var criteria = ArgumentCaptor.forClass(PatientSearchRequest.class);
 
-        verify(searches).searchPatients(criteria.capture(), any());
+        verify(patientSearchService).searchPatients(criteria.capture(), any());
 
         assertThat(criteria.getValue()).isEqualTo(new PatientSearchRequest(
                 "EXACT",
@@ -149,7 +149,7 @@ class PatientSearchControllerTest {
         mvc.perform(request.param(parameter, value))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(searches);
+        verifyNoInteractions(patientSearchService);
     }
 
     static Stream<Arguments> invalidParameters() {
@@ -182,12 +182,12 @@ class PatientSearchControllerTest {
                 .param("name", "example")
         ).andExpect(status().isForbidden());
 
-        verifyNoInteractions(searches);
+        verifyNoInteractions(patientSearchService);
     }
 
     @Test
     void mapsMissingFiltersToSafeError() throws Exception {
-        given(searches.searchPatients(any(), any()))
+        given(patientSearchService.searchPatients(any(), any()))
                 .willThrow(new BusinessException(ErrorCode.PATIENT_SEARCH_FILTER_REQUIRED));
 
         mvc.perform(get(PATH).with(jwt().authorities(createAuthorityList("ROLE_STAFF"))))
@@ -197,7 +197,7 @@ class PatientSearchControllerTest {
 
     @Test
     void mapsAccessLogFailureToSafeServerError() throws Exception {
-        given(searches.searchPatients(any(), any()))
+        given(patientSearchService.searchPatients(any(), any()))
                 .willThrow(new BusinessException(ErrorCode.PATIENT_ACCESS_LOG_FAILED));
 
         mvc.perform(get(PATH)

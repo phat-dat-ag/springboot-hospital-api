@@ -71,7 +71,7 @@ class PatientRegistrationIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PatientService patients;
+    private PatientService patientService;
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry properties) {
@@ -391,7 +391,7 @@ class PatientRegistrationIntegrationTest {
 
         Map<String, Integer> before = rowCounts();
 
-        assertThatThrownBy(() -> patients.registerPatient(invalid, ACTOR.toString()))
+        assertThatThrownBy(() -> patientService.registerPatient(invalid, ACTOR.toString()))
                 .isInstanceOf(ConstraintViolationException.class);
         assertThat(rowCounts()).isEqualTo(before);
     }

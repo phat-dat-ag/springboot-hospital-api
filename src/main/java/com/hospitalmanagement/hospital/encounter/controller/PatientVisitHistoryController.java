@@ -27,7 +27,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/hospital/patients/{id}/encounters")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class PatientVisitHistoryController extends BaseController {
-    private final EncounterReadService encounters;
+    private final EncounterReadService encounterReadService;
 
     @GetMapping
     @Operation(summary = "List the verified doctor's completed visits with this patient")
@@ -39,7 +39,7 @@ public class PatientVisitHistoryController extends BaseController {
             JwtAuthenticationToken authentication
     ) {
         return success(
-                encounters.visits(id, cursor, size, authentication),
+                encounterReadService.visits(id, cursor, size, authentication),
                 ResponseEntity.ok().cacheControl(CacheControl.noStore())
         );
     }

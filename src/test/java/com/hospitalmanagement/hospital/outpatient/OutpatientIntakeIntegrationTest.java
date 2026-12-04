@@ -1,5 +1,6 @@
 package com.hospitalmanagement.hospital.outpatient;
 
+import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;

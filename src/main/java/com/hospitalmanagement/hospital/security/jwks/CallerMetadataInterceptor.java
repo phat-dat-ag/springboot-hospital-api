@@ -16,7 +16,9 @@ import java.util.UUID;
  * Tracing headers managed by instrumentation are left unchanged.
  */
 public record CallerMetadataInterceptor(
-        String service, String instance, String version
+        String service,
+        String instance,
+        String version
 ) implements ClientHttpRequestInterceptor {
 
     public CallerMetadataInterceptor {

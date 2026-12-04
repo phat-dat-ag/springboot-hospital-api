@@ -77,7 +77,10 @@ public final class InternalJwtTokenService {
         }
     }
 
-    public record GeneratedInternalToken(String token, long expiresIn) {
+    public record GeneratedInternalToken(
+            String token,
+            long expiresIn
+    ) {
         @Override
         public String toString() {
             return "GeneratedInternalToken[token=[REDACTED], expiresIn=" + expiresIn + "]";

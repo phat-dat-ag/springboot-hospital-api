@@ -3,6 +3,8 @@ package com.hospitalmanagement.hospital.doctor.entity;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.FieldNameConstants;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,20 +20,22 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "doctors", schema = "public")
+@FieldNameConstants(innerTypeName = "Fields", level = AccessLevel.PUBLIC)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Doctor {
     @Id
     @Column(name = "id", nullable = false, updatable = false)
-    private UUID id;
+    UUID id;
 
     @Column(name = "external_user_id")
-    private UUID externalUserId;
+    UUID externalUserId;
 
     @Column(name = "license_expires_on")
-    private LocalDate licenseExpiresOn;
+    LocalDate licenseExpiresOn;
 
     @Column(name = "deleted_at")
-    private Instant deletedAt;
+    Instant deletedAt;
 }
 

@@ -12,17 +12,17 @@ import java.io.IOException;
  */
 public final class ServiceTokenInterceptor implements ClientHttpRequestInterceptor {
 
-    private final InternalJwtTokenService tokens;
+    private final InternalJwtTokenService internalJwtTokenService;
 
-    public ServiceTokenInterceptor(InternalJwtTokenService tokens) {
-        this.tokens = tokens;
+    public ServiceTokenInterceptor(InternalJwtTokenService internalJwtTokenService) {
+        this.internalJwtTokenService = internalJwtTokenService;
     }
 
     @Override
     public ClientHttpResponse intercept(
             HttpRequest request, byte[] body, ClientHttpRequestExecution execution
     ) throws IOException {
-        request.getHeaders().setBearerAuth(tokens.generateToken().token());
+        request.getHeaders().setBearerAuth(internalJwtTokenService.generateToken().token());
 
         return execution.execute(request, body);
     }

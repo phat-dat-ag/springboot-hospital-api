@@ -16,7 +16,7 @@ public class DoctorSelectionService {
     public static final int CANDIDATE_LIMIT = 20;
 
     private final DoctorRepository doctorRepository;
-    private final DoctorEligibility eligibility;
+    private final DoctorEligibility doctorEligibility;
     private final Clock clinicClock;
 
     public Page search(String name, UUID after, int size) {
@@ -34,7 +34,7 @@ public class DoctorSelectionService {
         ) {
             var candidate = window.get(evaluated++);
 
-            if (eligibility.hasEligibleDoctorAccount(candidate.accountId())) {
+            if (doctorEligibility.hasEligibleDoctorAccount(candidate.accountId())) {
                 items.add(new Item(
                         candidate.id(),
                         candidate.displayName(),
@@ -50,9 +50,16 @@ public class DoctorSelectionService {
         return new Page(List.copyOf(items), nextCursor);
     }
 
-    public record Item(UUID id, String displayName, String primarySpecialty) {
+    public record Item(
+            UUID id,
+            String displayName,
+            String primarySpecialty
+    ) {
     }
 
-    public record Page(List<Item> items, UUID nextCursor) {
+    public record Page(
+            List<Item> items,
+            UUID nextCursor
+    ) {
     }
 }
