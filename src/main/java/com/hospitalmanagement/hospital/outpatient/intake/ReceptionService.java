@@ -2,6 +2,7 @@ package com.hospitalmanagement.hospital.outpatient.intake;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientTicketRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
@@ -47,6 +48,7 @@ public class ReceptionService {
                 throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
             }
 
+            ApiTrafficLogging.businessDecision("ReceptionService.issue", "replayed");
             return new OutpatientWriteResult<>(ticket, true);
         }
 
@@ -73,12 +75,14 @@ public class ReceptionService {
                 throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
             }
 
+            ApiTrafficLogging.businessDecision("ReceptionService.callNext", "replayed");
             return Optional.of(ticket);
         }
 
         var next = receptionQueueStore.lockNext(request.queue(), LocalDate.now(clinicClock));
 
         if (next.isEmpty()) {
+            ApiTrafficLogging.businessDecision("ReceptionService.callNext", "queue_empty");
             return Optional.empty();
         }
 

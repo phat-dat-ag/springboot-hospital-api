@@ -2,6 +2,7 @@ package com.hospitalmanagement.hospital.patient.service;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
+import com.hospitalmanagement.hospital.common.utils.RejectRequestUtils;
 import com.hospitalmanagement.hospital.logging.StructuredJsonEncoder;
 import com.hospitalmanagement.hospital.patient.dto.request.PatientSearchRequest;
 import com.hospitalmanagement.hospital.patient.dto.response.PatientSummaryResponse;
@@ -196,15 +197,21 @@ class PatientSearchLoggingTest {
     }
 
     @Test
-    void invalidActorIsWarnedWithoutLoggingTheSubject() throws Exception {
-        assertThatThrownBy(() -> service.searchPatients(request(), "private-invalid-subject"))
-                .isInstanceOf(BusinessException.class);
+    void invalidActorIsReportedAtInfoWithoutLoggingTheSubject() throws Exception {
+        var rejectionLogger = (Logger) LoggerFactory.getLogger(RejectRequestUtils.class);
+        rejectionLogger.addAppender(appender);
+        try {
+            assertThatThrownBy(() -> service.searchPatients(request(), "private-invalid-subject"))
+                    .isInstanceOf(BusinessException.class);
+        } finally {
+            rejectionLogger.detachAppender(appender);
+        }
 
         JsonNode rejected = json(appender.list.get(appender.list.size() - 1));
 
-        assertThat(rejected.path("event").asText()).isEqualTo("patient.search.rejected");
+        assertThat(rejected.path("event").asText()).isEqualTo("parse.userId");
         assertThat(rejected.path("errorCode").asText()).isEqualTo("INVALID_ACTOR_ID");
-        assertThat(rejected.path("level").asText()).isEqualTo("WARN");
+        assertThat(rejected.path("level").asText()).isEqualTo("INFO");
         assertThat(rejected.toString()).doesNotContain("private-invalid-subject");
 
         verifyNoInteractions(patients, accessLogs);

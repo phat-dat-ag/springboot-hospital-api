@@ -2,6 +2,7 @@ package com.hospitalmanagement.hospital.outpatient.ancillary;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.CashierAssignmentRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
@@ -77,6 +78,8 @@ class AncillaryCashierService {
             if (!digest.equals(original.digest())) {
                 throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
             }
+
+            ApiTrafficLogging.businessDecision("AncillaryCashierService.approve", "replayed");
 
             return new OutpatientWriteResult<>(ancillaryFinanceStore.withOrders(original.authorization()), true);
         }
@@ -164,6 +167,7 @@ class AncillaryCashierService {
         String decision = assessed.signum() == 0
                 ? "no_patient_due"
                 : payment == null ? "existing_balance" : "funded";
+        ApiTrafficLogging.businessDecision("AncillaryCashierService.approve", decision);
         ancillaryFinanceStore.approve(
                 approval, paid.id(), actor, key, digest, decision, assessed.longValueExact(),
                 payment

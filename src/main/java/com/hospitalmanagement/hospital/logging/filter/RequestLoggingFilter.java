@@ -15,7 +15,6 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.slf4j.event.Level;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -33,10 +32,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.UUID;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.Map;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /**
@@ -50,6 +51,7 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
     public static final String CORRELATION_HEADER = HEADER_NAME;
 
     private static final String STATE = RequestLoggingFilter.class.getName() + ".state";
+    private static final int DATABASE_EVENT_LIMIT = 32;
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
     private static final Pattern TRACE_PARENT = Pattern.compile("00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}");
     private static final Set<String> METHODS = Set.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE");
@@ -95,7 +97,7 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         if (state == null) {
             String incoming = singleHeader(request, HEADER_NAME);
 
-            state = new RequestState(request, response, incoming != null && ID.matcher(incoming).matches()
+            state = new RequestState(request, response, validCorrelationId(incoming)
                     ? incoming
                     : UUID.randomUUID().toString(), securityMetrics);
 
@@ -130,11 +132,13 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
 
         try (MdcScope ignored = new MdcScope(current, true)) {
             current.captureTrace();
+            current.captureRoute(request);
 
             if (current.startedLogged.compareAndSet(false, true)) {
-                log.atDebug()
+                log.atInfo()
                         .addKeyValue("event", "http.request.started")
                         .addKeyValue("http.request.method", current.method())
+                        .addKeyValue("http.route", current.route == null ? "UNMATCHED" : current.route)
                         .log("API request started");
             }
 
@@ -208,6 +212,7 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
     ) {
         if (request.getAttribute(STATE) instanceof RequestState state) {
             state.failure = failure;
+            state.handledFailure = true;
 
             return true;
         }
@@ -222,6 +227,51 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         ) {
             state.errorCode = code;
         }
+    }
+
+    public static boolean validCorrelationId(String value) {
+        return value != null && value.length() <= 64 && ID.matcher(value).matches();
+    }
+
+    public static void recordHandler(HttpServletRequest request, String operation) {
+        if (request.getAttribute(STATE) instanceof RequestState state && state.operation == null
+                && request.getDispatcherType() != DispatcherType.ERROR) {
+            state.captureRoute(request);
+            state.operation = operation;
+            log.atInfo()
+                    .addKeyValue("event", "http.request.matched")
+                    .addKeyValue("operation", operation)
+                    .addKeyValue("http.route", state.route == null ? "UNMATCHED" : state.route)
+                    .log("API handler selected");
+        }
+    }
+
+    public static void recordFailureStage(HttpServletRequest request, String stage) {
+        if (request.getAttribute(STATE) instanceof RequestState state) {
+            state.failureStage = stage;
+        }
+    }
+
+    public static boolean allowDatabaseEvent(
+            HttpServletRequest request,
+            String operation,
+            boolean failed
+    ) {
+        if (request.getAttribute(STATE) instanceof RequestState state) {
+            if (failed && state.databaseFailures.getAndIncrement() < 4) {
+                return true;
+            }
+            if (!failed) {
+                synchronized (state.databaseEvents) {
+                    if (state.databaseEvents.size() < DATABASE_EVENT_LIMIT
+                            && state.databaseEvents.add(operation)) {
+                        return true;
+                    }
+                }
+            }
+            state.omittedDatabaseEvents.incrementAndGet();
+        }
+        return false;
     }
 
     /**
@@ -248,6 +298,7 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
 
     private record ValidationDetails(
             String field,
+
             List<String> allowedValues
     ) {
     }
@@ -279,12 +330,18 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
         private final AtomicBoolean logged = new AtomicBoolean();
         private final AtomicBoolean startedLogged = new AtomicBoolean();
         private final AtomicBoolean listenerRegistered = new AtomicBoolean();
+        private final Set<String> databaseEvents = new HashSet<>();
+        private final AtomicInteger databaseFailures = new AtomicInteger();
+        private final AtomicInteger omittedDatabaseEvents = new AtomicInteger();
         private final Map<String, String> metadata;
         private volatile boolean async;
         private volatile boolean errorPending;
         private volatile boolean timedOut;
         private volatile Throwable failure;
+        private volatile boolean handledFailure;
         private volatile String route;
+        private volatile String operation;
+        private volatile String failureStage;
         private volatile String traceId;
         private volatile String spanId;
         private volatile String errorCode;
@@ -393,21 +450,26 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
                 String category = status == 401 ? "authentication" : status == 403 ? "authorization"
                         : status >= 500 ? "server" : status >= 400 ? "client" : "none";
 
-                String path = request.getRequestURI();
-
-                boolean health = path.equals("/actuator/health")
-                        || path.startsWith("/actuator/health/")
-                        || path.equals("/actuator/prometheus");
-
-                Level level = status >= 500 ? Level.ERROR : status >= 400 ? Level.WARN : health ? Level.DEBUG : Level.INFO;
-
-                var event = log.atLevel(level).addKeyValue("event", "http.request.completed")
+                var event = log.atInfo().addKeyValue("event", "http.request.completed")
                         .addKeyValue("http.request.method", method())
                         .addKeyValue("http.route", route == null ? "UNMATCHED" : route)
                         .addKeyValue("http.response.status_code", status)
                         .addKeyValue("durationMs", Math.max(0L, (System.nanoTime() - started) / 1_000_000))
                         .addKeyValue("outcome", outcome).addKeyValue("error.category", category)
                         .addKeyValue("asyncTimedOut", timedOut);
+
+                if (operation != null) {
+                    event.addKeyValue("operation", operation);
+                }
+
+                if (status >= 400) {
+                    event.addKeyValue("stage", finalFailureStage(status));
+                }
+
+                int omitted = omittedDatabaseEvents.get();
+                if (omitted > 0) {
+                    event.addKeyValue("database.eventsOmitted", omitted);
+                }
 
                 if (errorCode != null) {
                     event.addKeyValue("errorCode", errorCode);
@@ -420,8 +482,7 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
                 }
 
                 if (failure != null) {
-                    event.addKeyValue("error.type", failure.getClass().getName())
-                            .setCause(failure);
+                    event.addKeyValue("error.type", failure.getClass().getName());
                 }
 
                 event.log(status >= 500
@@ -430,7 +491,37 @@ public final class RequestLoggingFilter extends OncePerRequestFilter {
                         ? "API request rejected"
                         : "API request completed"
                 );
+
+                if (status >= 500) {
+                    var alert = log.atError()
+                            .addKeyValue("event", "http.request.server_error")
+                            .addKeyValue("http.response.status_code", status)
+                            .addKeyValue("http.route", route == null ? "UNMATCHED" : route);
+                    if (failure != null) {
+                        alert.addKeyValue("error.type", failure.getClass().getName());
+                        if (handledFailure) {
+                            alert.setCause(failure);
+                        }
+                    }
+                    alert.log("API server error");
+                }
             }
+        }
+
+        private String finalFailureStage(int status) {
+            if (failureStage != null) {
+                return failureStage;
+            }
+            if (status == 401) {
+                return "authentication";
+            }
+            if (status == 403) {
+                return "authorization";
+            }
+            if (failure != null || timedOut) {
+                return "servlet";
+            }
+            return operation == null ? "routing" : "handler";
         }
 
         @Override

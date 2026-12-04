@@ -3,8 +3,11 @@ package com.hospitalmanagement.hospital.outpatient;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -83,6 +86,87 @@ class OutpatientIntakeIntegrationTest {
                 "spring.datasource.password",
                 () -> System.getenv("CLINICAL_INTAKE_DB_PASSWORD")
         );
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void tracesReceptionWriteReplayConflictValidationAndReadWithoutRequestValues(
+            CapturedOutput output
+    ) throws Exception {
+        clinicInstant("2035-06-01T08:00:00Z");
+        String staff = bearer(3, UUID.randomUUID());
+        UUID requestId = UUID.randomUUID();
+        String payload = ticketRequest("BHYT", requestId);
+
+        mvc.perform(post(TICKETS).header("Authorization", staff)
+                        .header("X-Correlation-ID", "fixture-logging-write")
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isCreated());
+        mvc.perform(post(TICKETS).header("Authorization", staff)
+                        .header("X-Correlation-ID", "fixture-logging-replay")
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isOk());
+        mvc.perform(post(TICKETS).header("Authorization", staff)
+                        .header("X-Correlation-ID", "fixture-logging-conflict")
+                        .contentType("application/json").content(ticketRequest("PRIORITY", requestId)))
+                .andExpect(status().isConflict());
+        mvc.perform(post(TICKETS).header("Authorization", staff)
+                        .header("X-Correlation-ID", "fixture-logging-validation")
+                        .header("Idempotency-Key", "synthetic-private-idempotency")
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(TICKETS).header("Authorization", staff)
+                        .header("X-Correlation-ID", "fixture-logging-read").param("queue", "BHYT"))
+                .andExpect(status().isOk());
+
+        String mrn = "LOG-" + UUID.randomUUID();
+        var patient = data(send(HOSPITAL + "/patients", staff, """
+                {"medicalRecordNumber":"%s","givenName":"PrivateSyntheticGivenName"}
+                """.formatted(mrn)).andExpect(status().isCreated()).andReturn());
+        mvc.perform(get(HOSPITAL + "/patients").header("Authorization", staff)
+                        .header("X-Correlation-ID", "fixture-logging-patient-read")
+                        .param("medicalRecordNumber", mrn))
+                .andExpect(status().isOk());
+
+        String logs = output.getOut();
+        assertThat(logs).doesNotContain(
+                staff.substring(7), requestId.toString(), "synthetic-private-idempotency",
+                mrn, "PrivateSyntheticGivenName", patient.path("id").asText()
+        );
+
+        assertThat(event(logs, "write", "hospital.transaction.completed").path("outcome").asText())
+                .isEqualTo("committed");
+        var completion = event(logs, "write", "http.request.completed");
+        assertThat(completion.path("http.response.status_code").asInt()).isEqualTo(201);
+        var start = event(logs, "write", "http.request.started");
+        assertThat(completion.path("traceId").asText()).matches("[a-f0-9]{32}")
+                .isEqualTo(start.path("traceId").asText());
+        assertThat(event(logs, "replay", "hospital.workflow.decision").path("outcome").asText())
+                .isEqualTo("replayed");
+        assertThat(event(logs, "conflict", "hospital.transaction.completed").path("outcome").asText())
+                .isEqualTo("rolled_back");
+        assertThat(event(logs, "conflict", "http.request.completed").path("errorCode").asText())
+                .isEqualTo("OUTPATIENT_REQUEST_CONFLICT");
+        assertThat(event(logs, "validation", "http.request.validation_failed")
+                .path("validation.violations").toString()).contains("queue:NotNull", "requestId:NotNull");
+        var read = event(logs, "read", "hospital.database.operation");
+        assertThat(read.path("operation").asText()).isEqualTo("ReceptionQueueStore.list");
+        assertThat(read.path("resultCount").asInt()).isEqualTo(1);
+    }
+
+    private JsonNode event(String logs, String correlation, String event) {
+        List<JsonNode> matching = logs.lines().filter(line -> line.startsWith("{"))
+                .map(json::readTree)
+                .filter(line -> line.path("correlationId").asText().equals("fixture-logging-" + correlation))
+                .filter(line -> line.path("event").asText().equals(event))
+                .toList();
+        assertThat(matching).as("%s on %s", event, correlation).hasSize(1);
+        var record = matching.get(0);
+        assertThat(record.path("level").asText()).isEqualTo("INFO");
+        if (record.has("durationMs")) {
+            assertThat(record.path("durationMs").asLong()).isNotNegative();
+        }
+        return record;
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.hospitalmanagement.hospital.integration.config;
 
+import com.hospitalmanagement.hospital.logging.DependencyLogging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +26,7 @@ public class ServiceClientConfig {
         return builder.clone()
                 .baseUrl(properties.getJwks().baseUrl())
                 .requestInterceptor(caller)
+                .requestInterceptor(new DependencyLogging("jwks", "getPublicKeys"))
                 .build();
     }
 
@@ -60,7 +62,9 @@ public class ServiceClientConfig {
             userBuilder.requestInterceptor(new ServiceTokenInterceptor(tokens));
         }
 
-        return userBuilder.build();
+        return userBuilder
+                .requestInterceptor(new DependencyLogging("user", "lookupAccount"))
+                .build();
     }
 
     @Bean

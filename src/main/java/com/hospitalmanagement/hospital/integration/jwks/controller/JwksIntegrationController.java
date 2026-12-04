@@ -26,11 +26,10 @@ public class JwksIntegrationController extends BaseController {
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<@NonNull APIResponse<PublicKeysResponse>> getPublicKeys() {
-        log.info("Public key lookup requested");
-
         PublicKeysResponse publicKeys = jwksIntegrationService.getPublicKeys();
 
         log.atInfo()
+                .addKeyValue("event", "dependency.jwks.keys_available")
                 .addKeyValue("key_count", publicKeys.keys().size())
                 .log("Public key lookup completed");
 

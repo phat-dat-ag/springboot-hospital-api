@@ -17,7 +17,9 @@ import java.util.UUID;
  */
 public record CallerMetadataInterceptor(
         String service,
+
         String instance,
+
         String version
 ) implements ClientHttpRequestInterceptor {
 
@@ -51,7 +53,9 @@ public record CallerMetadataInterceptor(
 
         headers.set(
                 RequestLoggingFilter.HEADER_NAME,
-                valid(correlationId) ? correlationId : UUID.randomUUID().toString()
+                RequestLoggingFilter.validCorrelationId(correlationId)
+                        ? correlationId
+                        : UUID.randomUUID().toString()
         );
 
         return execution.execute(request, body);

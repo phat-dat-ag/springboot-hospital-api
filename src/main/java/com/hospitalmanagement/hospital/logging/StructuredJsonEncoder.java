@@ -65,7 +65,10 @@ public final class StructuredJsonEncoder extends LogstashEncoder {
                 "search.total_elements", "search.total_pages", "accessLogCount",
                 "encounter.from_status", "encounter.to_status",
                 "key_count", "startup_ms", "stage", "key_index", "resultCount", "contactCount",
-                "upstream.status", "upstream.errorType"
+                "upstream.status", "upstream.errorType", "dependency", "operation", "state",
+                "validation.violations", "database.operationType", "database.affectedRows",
+                "database.sqlState", "database.eventsOmitted", "inputCount", "payment.category",
+                "payment.method", "queue.category", "result.required", "eligible", "work.stage"
         )) {
             addIncludeKeyValueKeyName(name);
         }

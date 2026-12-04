@@ -72,6 +72,14 @@ class RequestLoggingFilterTest {
         MDC.clear();
     }
 
+    private List<ILoggingEvent> completions() {
+        return events.stream()
+                .filter(event -> "API request completed".equals(event.getMessage())
+                        || "API request failed".equals(event.getMessage())
+                        || "API request rejected".equals(event.getMessage()))
+                .toList();
+    }
+
     private JsonNode json(ILoggingEvent event) throws Exception {
         var encoder = new StructuredJsonEncoder();
         encoder.setContext(logger.getLoggerContext());
@@ -91,8 +99,8 @@ class RequestLoggingFilterTest {
             response.setStatus(201);
         });
         UUID.fromString(response.getHeader("X-Correlation-ID"));
-        assertThat(events).hasSize(1);
-        var record = json(events.get(0));
+        assertThat(completions()).hasSize(1);
+        var record = json(completions().get(0));
         assertThat(record.path("http.request.method").asText()).isEqualTo("GET");
         assertThat(record.path("http.route").asText()).isEqualTo("/keys/{kid}");
         assertThat(record.path("http.response.status_code").isIntegralNumber()).isTrue();
@@ -129,6 +137,9 @@ class RequestLoggingFilterTest {
         });
         UUID.fromString(response.getHeader("X-Correlation-ID"));
         assertThat(response.getHeader("X-Correlation-ID")).isNotEqualTo(incoming);
+        if (!incoming.isBlank()) {
+            assertThat(json(completions().get(0)).toString()).doesNotContain(incoming);
+        }
     }
 
     @Test
@@ -163,7 +174,7 @@ class RequestLoggingFilterTest {
         filter.doFilter(new MockHttpServletRequest("GET", "/"), next, (a, b) -> {
         });
         assertThat(next.getHeader("X-Correlation-ID")).isNotEqualTo(response.getHeader("X-Correlation-ID"));
-        assertThat(json(events.get(1)).has("traceId")).isFalse();
+        assertThat(json(completions().get(1)).has("traceId")).isFalse();
         assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
     }
 
@@ -171,9 +182,9 @@ class RequestLoggingFilterTest {
     @ValueSource(ints = {400, 401, 403, 404, 409, 500, 503})
     void logsFinalStatusAndSeverity(int status) throws Exception {
         filter.doFilter(request, response, (a, b) -> response.setStatus(status));
-        assertThat(events).hasSize(1);
-        assertThat(events.get(0).getLevel()).isEqualTo(status >= 500 ? Level.ERROR : Level.WARN);
-        var record = json(events.get(0));
+        assertThat(completions()).hasSize(1);
+        assertThat(completions().get(0).getLevel()).isEqualTo(Level.INFO);
+        var record = json(completions().get(0));
         assertThat(record.path("http.response.status_code").asInt()).isEqualTo(status);
         assertThat(record.path("outcome").asText()).isEqualTo(status >= 500 ? "server_error" : "client_error");
         assertThat(record.path("error.category").asText()).isEqualTo(status == 401 ? "authentication" : status == 403 ? "authorization" : status >= 500 ? "server" : "client");
@@ -188,12 +199,18 @@ class RequestLoggingFilterTest {
             response.setStatus(500);
         });
         RequestLoggingFilter.completeRequest(request);
-        assertThat(events).hasSize(1);
-        var record = json(events.get(0));
+        assertThat(completions()).hasSize(1);
+        var record = json(completions().get(0));
         assertThat(record.path("error.type").asText()).isEqualTo(IllegalStateException.class.getName());
         assertThat(record.path("errorCode").asText()).isEqualTo("INTERNAL_SERVER_ERROR");
-        assertThat(record.path("stack_trace").asText()).contains("IllegalStateException", "RuntimeException", "Caused by:");
-        assertThat(record.toString()).doesNotContain("exception-secret", "private-key-secret");
+        assertThat(record.has("stack_trace")).isFalse();
+        var alert = json(events.stream().filter(event -> event.getLevel() == Level.ERROR)
+                .findFirst().orElseThrow());
+        assertThat(alert.path("event").asText()).isEqualTo("http.request.server_error");
+        assertThat(alert.path("stack_trace").asText())
+                .contains("IllegalStateException", "RuntimeException", "Caused by:");
+        assertThat(alert.toString()).doesNotContain("exception-secret", "private-key-secret");
+        assertThat(events.stream().filter(event -> event.getThrowableProxy() != null)).hasSize(1);
     }
 
     @Test
@@ -203,7 +220,7 @@ class RequestLoggingFilterTest {
             a.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/keys/{kid}");
             throw error;
         })).isSameAs(error);
-        assertThat(events).isEmpty();
+        assertThat(completions()).isEmpty();
         assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
         request.setDispatcherType(DispatcherType.ERROR);
         response.setStatus(500);
@@ -211,8 +228,8 @@ class RequestLoggingFilterTest {
         filter.doFilter(request, response, (a, b) -> {
         });
         RequestLoggingFilter.completeRequest(request);
-        assertThat(events).hasSize(1);
-        assertThat(json(events.get(0)).path("http.route").asText()).isEqualTo("/keys/{kid}");
+        assertThat(completions()).hasSize(1);
+        assertThat(json(completions().get(0)).path("http.route").asText()).isEqualTo("/keys/{kid}");
     }
 
     @Test
@@ -220,35 +237,35 @@ class RequestLoggingFilterTest {
         assertThatThrownBy(() -> filter.doFilter(request, response, (a, b) -> {
             throw new ServletException("secret");
         }));
-        assertThat(events).isEmpty();
+        assertThat(completions()).isEmpty();
         response.setStatus(503);
         RequestLoggingFilter.completeRequest(request);
         RequestLoggingFilter.completeRequest(request);
-        assertThat(events).hasSize(1);
-        assertThat(json(events.get(0)).path("http.response.status_code").asInt()).isEqualTo(503);
+        assertThat(completions()).hasSize(1);
+        assertThat(json(completions().get(0)).path("http.response.status_code").asInt()).isEqualTo(503);
     }
 
     @Test
     void sendErrorDoesNotPrematurelyRecordStatusBeforeContainerErrorHandling() throws Exception {
         filter.doFilter(request, response, (a, b) -> ((HttpServletResponse) b).sendError(401, "secret"));
-        assertThat(events).isEmpty();
+        assertThat(completions()).isEmpty();
         RequestLoggingFilter.completeRequest(request);
-        assertThat(events).hasSize(1);
-        assertThat(json(events.get(0)).path("http.response.status_code").asInt()).isEqualTo(401);
+        assertThat(completions()).hasSize(1);
+        assertThat(json(completions().get(0)).path("http.response.status_code").asInt()).isEqualTo(401);
     }
 
     @Test
     void asyncCompletionIsOnceAndRestoresCallbackThreadContext() throws Exception {
         request.setAsyncSupported(true);
         filter.doFilter(request, response, (req, res) -> req.startAsync());
-        assertThat(events).isEmpty();
+        assertThat(completions()).isEmpty();
         assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
         response.setStatus(202);
         MDC.put("correlationId", "outer-callback");
         request.getAsyncContext().complete();
         RequestLoggingFilter.completeRequest(request);
-        assertThat(events).hasSize(1);
-        assertThat(json(events.get(0)).path("http.response.status_code").asInt()).isEqualTo(202);
+        assertThat(completions()).hasSize(1);
+        assertThat(json(completions().get(0)).path("http.response.status_code").asInt()).isEqualTo(202);
         assertThat(json(events.get(0)).path("correlationId").asText()).isEqualTo(response.getHeader("X-Correlation-ID"));
         assertThat(MDC.get("correlationId")).isEqualTo("outer-callback");
     }
@@ -270,8 +287,8 @@ class RequestLoggingFilterTest {
             listener.onComplete(error);
         }
 
-        assertThat(events).hasSize(1);
-        var record = json(events.get(0));
+        assertThat(completions()).hasSize(1);
+        var record = json(completions().get(0));
         assertThat(record.path("http.response.status_code").asInt()).isEqualTo(503);
         assertThat(record.path("asyncTimedOut").asBoolean()).isTrue();
         assertThat(record.toString()).doesNotContain("\"secret\"");
@@ -302,7 +319,7 @@ class RequestLoggingFilterTest {
         request.addHeader("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
         filter.doFilter(request, response, (a, b) -> {
         });
-        var record = json(events.get(0));
+        var record = json(completions().get(0));
         assertThat(record.path("callerService").asText()).isEqualTo("hospital-api");
         assertThat(record.path("callerTraceId").asText()).isEqualTo("0123456789abcdef0123456789abcdef");
         assertThat(record.has("traceId")).isFalse();
@@ -310,20 +327,19 @@ class RequestLoggingFilterTest {
     }
 
     @Test
-    void successfulHealthRequestsAreDebugAndFailuresAreStillWarn() throws Exception {
+    void healthRequestsAlsoHaveInfoCompletionAndSeparateServerAlert() throws Exception {
         var health = new MockHttpServletRequest("GET", "/actuator/health/readiness");
         filter.doFilter(health, new MockHttpServletResponse(), (a, b) -> {
         });
-        assertThat(events).isEmpty();
+        assertThat(completions()).hasSize(1);
         filter.doFilter(new MockHttpServletRequest("GET", "/actuator/health/readiness"), new MockHttpServletResponse(),
                 (a, b) -> ((HttpServletResponse) b).setStatus(503));
-        assertThat(events).hasSize(1);
-        assertThat(events.get(0).getLevel()).isEqualTo(Level.ERROR);
+        assertThat(completions()).hasSize(2).allMatch(event -> event.getLevel() == Level.INFO);
+        assertThat(events.stream().filter(event -> event.getLevel() == Level.ERROR)).hasSize(1);
     }
 
     @Test
-    void debugHasOneStartAndOneCompletionWithoutDuplicateFields() throws Exception {
-        logger.setLevel(Level.DEBUG);
+    void infoHasOneStartAndOneCompletionWithoutDuplicateFields() throws Exception {
         filter.doFilter(request, response, (a, b) -> {
         });
         RequestLoggingFilter.completeRequest(request);

@@ -49,7 +49,9 @@ non-enum conversion failures keep the generic INVALID_REQUEST behavior.
 
 ## Improved completion log
 
-One WARN completion event remains the owner of the error diagnostic. It includes:
+The INFO completion records `request_binding` as the failure stage and includes
+the enum diagnostics. See the [request logging guide](DEVELOPMENT.md#investigate-a-hospital-request-at-info)
+for the full sequence.
 
 ```json
 {

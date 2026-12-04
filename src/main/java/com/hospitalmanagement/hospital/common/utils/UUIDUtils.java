@@ -1,13 +1,13 @@
 package com.hospitalmanagement.hospital.common.utils;
 
-import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
-import lombok.extern.slf4j.Slf4j;
 
 import java.util.UUID;
 
-@Slf4j
-public class UUIDUtils {
+public final class UUIDUtils {
+    private UUIDUtils() {
+    }
+
     public static UUID parseUserId(String authenticatedSubject) {
         try {
             UUID userId = UUID.fromString(authenticatedSubject);
@@ -15,15 +15,15 @@ public class UUIDUtils {
             if (userId.toString().equalsIgnoreCase(authenticatedSubject)) {
                 return userId;
             }
-        } catch (IllegalArgumentException | NullPointerException exception) {
-            throw RejectRequestUtils.reject(
-                    "parse.userId",
-                    "validation",
-                    "Failed to parse userId: " + exception.getMessage(),
-                    ErrorCode.INVALID_ACTOR_ID
-            );
+        } catch (IllegalArgumentException | NullPointerException ignored) {
+            // Missing and malformed subjects use the same safe rejection.
         }
 
-        throw new BusinessException(ErrorCode.INVALID_ACTOR_ID);
+        throw RejectRequestUtils.reject(
+                "parse.userId",
+                "authentication",
+                "Authenticated subject is not a canonical UUID",
+                ErrorCode.INVALID_ACTOR_ID
+        );
     }
 }
