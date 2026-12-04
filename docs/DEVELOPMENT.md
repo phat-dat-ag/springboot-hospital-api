@@ -15,8 +15,9 @@ From the Hospital directory in PowerShell, the wrapper command is `.\mvnw.cmd -B
 | `CLINICAL_ENCOUNTER_TESTS=true` | `clinical_encounter_test`; `CLINICAL_ENCOUNTER_JDBC_URL`, `CLINICAL_ENCOUNTER_DB_USER`, `CLINICAL_ENCOUNTER_DB_PASSWORD` | `OutpatientRegistrationIntegrationTest` covers replay, duplicate visits, concurrency, and rollback. `EncounterStatusIntegrationTest` covers expected state, independent completion prerequisites, revision races, and audit rollback. Both use real PostgreSQL and mock User lookup. |
 | `CLINICAL_REGISTRATION_TESTS=true` | `clinical_registration_test`; `CLINICAL_REGISTRATION_JDBC_URL`, `CLINICAL_REGISTRATION_DB_USER`, `CLINICAL_REGISTRATION_DB_PASSWORD` | `PatientRegistrationIntegrationTest` exercises controller/service behavior and PostgreSQL writes, including duplicate MRN and rollback. |
 | `CLINICAL_SEARCH_TESTS=true` | `clinical_search_test`; `CLINICAL_SEARCH_JDBC_URL`, `CLINICAL_SEARCH_DB_USER`, `CLINICAL_SEARCH_DB_PASSWORD` | `PatientSearchIntegrationTest` checks real PostgreSQL querying, authorization fixtures, and access auditing. |
-| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V17 upgrade with synthetic clinical and replay records. |
+| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V18 upgrade with synthetic clinical and replay records. |
 | `CLINICAL_INTAKE_TESTS=true` | Fresh `clinical_intake_test`; `CLINICAL_INTAKE_JDBC_URL`, `CLINICAL_INTAKE_DB_USER`, `CLINICAL_INTAKE_DB_PASSWORD` | `OutpatientIntakeIntegrationTest` uses the real Hospital routes, JWT authority conversion and PostgreSQL, with a test JWT decoder and controllable clinic clock. |
+| `CLINICAL_ROOM_TESTS=true` | Fresh `clinical_room_test`; `CLINICAL_ROOM_JDBC_URL`, `CLINICAL_ROOM_DB_USER`, `CLINICAL_ROOM_DB_PASSWORD` | `ManagedRoomCareIntegrationTest` uses the real intake and room API routes, PostgreSQL, a test JWT decoder, and a stub for User account eligibility. |
 | `HOSPITAL_DATABASE_TESTS=true` | Configured PostgreSQL plus standard Hospital application settings | `PostgresStartupTest` checks application startup and database connectivity. |
 
 After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest' test` from Hospital in PowerShell.
@@ -88,6 +89,40 @@ When ending an assignment, set `ended_at` and `ended_by_user_id` on its active
 row. Both changes are required together. A new grant creates a new history row.
 Schedule the synthetic BHYT and service rates through the ADMIN endpoint and
 follow the [authenticated HTTP sequence](API10-MANAGED-OUTPATIENT-INTAKE.md#synthetic-http-sequence).
+
+### Phase 2 room verification
+
+Create a fresh disposable PostgreSQL 17 database named `clinical_room_test`
+and set the variables from the test table. Run these commands from Hospital:
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=ManagedRoomCareIntegrationTest' test
+# Enable the remaining gates on separate disposable databases for this command.
+.\mvnw.cmd -B -ntp '-Dtest=ManagedRoomCareIntegrationTest,OutpatientIntakeIntegrationTest,ClinicalSchemaMigrationTest,PostgresStartupTest,OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest,PatientRegistrationIntegrationTest,PatientSearchIntegrationTest' test
+```
+
+For live verification, use a fresh Compose project, distinct default network
+and loopback ports, and a distinct local Hospital image tag. Check Hospital
+readiness and run Flyway validation. Obtain separate User-issued reception
+STAFF, cashier STAFF, room STAFF, DOCTOR and ADMIN bearers. Add the following
+to the Phase 1 fixtures in the isolated Hospital database.
+
+```sql
+INSERT INTO outpatient_room_operator_assignments(room_id, staff_user_id, assigned_by_user_id)
+VALUES (:'room_id'::uuid, :'room_staff_user_id'::uuid, :'admin_id'::uuid);
+
+INSERT INTO doctors(external_user_id, license_authority, license_number, given_name)
+VALUES (:'doctor_user_id'::uuid, 'SYNTHETIC', 'PHASE2-DEMO', 'Synthetic doctor')
+RETURNING id;
+
+INSERT INTO diagnosis_codes(coding_system, system_version, code, description)
+VALUES ('SYNTHETIC', '1', 'PHASE2-DEMO', 'Synthetic diagnosis')
+RETURNING id;
+```
+
+A database operator provisions room grants and can revoke one by setting
+both `ended_by_user_id` and `ended_at` on the active row. Use the returned
+physician and diagnosis UUIDs in the [Phase 2 HTTP scenario](API11-MANAGED-ROOM-CARE.md#synthetic-checkout).
 
 ## Authentication and User lookup failures
 

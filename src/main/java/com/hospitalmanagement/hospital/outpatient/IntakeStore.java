@@ -264,15 +264,31 @@ public class IntakeStore {
     }
 
     void audit(UUID actor, UUID patient, String entityType, UUID entityId, String reason) {
+        audit(actor, patient, entityType, entityId, reason, "create");
+    }
+
+    void auditUpdate(UUID actor, UUID patient, String entityType, UUID entityId, String reason) {
+        audit(actor, patient, entityType, entityId, reason, "update");
+    }
+
+    private void audit(
+            UUID actor,
+            UUID patient,
+            String entityType,
+            UUID entityId,
+            String reason,
+            String operation
+    ) {
         jdbc.sql("""
                         INSERT INTO clinical_audit_logs (
                             patient_id, actor_user_id, actor_type, operation, entity_type,
                             entity_id, reason_code
                         )
-                        VALUES (:patient, :actor, 'user', 'create', :entity, :id, :reason)
+                        VALUES (:patient, :actor, 'user', :operation, :entity, :id, :reason)
                         """)
                 .param("patient", patient)
                 .param("actor", actor)
+                .param("operation", operation)
                 .param("entity", entityType)
                 .param("id", entityId)
                 .param("reason", reason)

@@ -33,6 +33,7 @@ Issue and call requests both have `requestId` (a client-generated UUID) and
 issuance and calling. A successful command can be replayed with the same
 actor, ID and queue, including after midnight. A replay returns the same ticket
 identity and its current state. A 204 call consumes no request ID.
+The ticket's `changedAt` supports [missed-ticket recovery](API11-MANAGED-ROOM-CARE.md#reception-and-room-queue-routes).
 
 Each reception lane has its own sequence starting at 1 per clinic day. Calls
 claim the lowest-numbered waiting ticket. The active list contains waiting,
@@ -134,3 +135,5 @@ shown in angle brackets. Use a new UUID for each new issue or call.
 
 The same synthetic flow can use `SERVICE` with the priority lane and the
 separate service rate. Use a fresh patient or a new eligible clinic day.
+Continue with the [managed room care checkout](API11-MANAGED-ROOM-CARE.md#synthetic-checkout)
+after payment.

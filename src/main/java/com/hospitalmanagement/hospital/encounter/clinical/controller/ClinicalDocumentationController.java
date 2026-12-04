@@ -193,6 +193,20 @@ public class ClinicalDocumentationController extends BaseController {
         );
     }
 
+    @GetMapping("/conclusion")
+    @Operation(summary = "Read the currently assigned encounter's own conclusion")
+    public ResponseEntity<@NonNull APIResponse<ClinicalDtos.Conclusion>> readConclusion(
+            @PathVariable
+            UUID id,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                clinicalDocumentationService.conclusion(id, authentication),
+                response(HttpStatus.OK)
+        );
+    }
+
     @PutMapping("/conclusion")
     @Operation(summary = "Set the assigned encounter's independent clinical conclusion")
     @ApiResponse(responseCode = "200", description = "Conclusion stored")

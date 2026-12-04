@@ -1,5 +1,8 @@
 # P04 encounter vital signs and assessment notes
 
+Managed rooms use these chart routes with current room assignment and paid
+encounter checks. See the [managed chart rules](API11-MANAGED-ROOM-CARE.md#shared-clinical-documentation).
+
 Use a current DOCTOR bearer for an encounter assigned to that doctor's active
 Hospital profile. Hospital verifies the current linked User account for every
 request. Other roles receive 403. A missing or invalid bearer receives 401.

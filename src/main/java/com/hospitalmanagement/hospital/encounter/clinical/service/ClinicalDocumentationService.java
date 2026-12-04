@@ -16,9 +16,11 @@ import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
 import com.hospitalmanagement.hospital.doctor.entity.Doctor;
 import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDocumentationRepository;
 import com.hospitalmanagement.hospital.encounter.enums.EncounterStatus;
+import com.hospitalmanagement.hospital.encounter.entity.MedicalEncounter;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
+import com.hospitalmanagement.hospital.outpatient.RoomCareStore;
 import com.hospitalmanagement.hospital.patient.entity.ClinicalAuditLog;
 import com.hospitalmanagement.hospital.patient.entity.MedicalRecordAccessLog;
 import com.hospitalmanagement.hospital.patient.entity.Patient;
@@ -47,6 +49,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -61,6 +64,7 @@ public class ClinicalDocumentationService {
     private final EncounterAccess encounterAccess;
     private final DoctorEligibility doctorEligibility;
     private final MedicalEncounterRepository medicalEncounterRepository;
+    private final RoomCareStore roomCareStore;
     private final DoctorRepository doctorRepository;
     private final PatientRepository patientRepository;
     private final ClinicalDocumentationRepository clinicalDocumentationRepository;
@@ -307,6 +311,26 @@ public class ClinicalDocumentationService {
         }
     }
 
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public ClinicalDtos.Conclusion conclusion(
+            UUID id,
+            JwtAuthenticationToken authentication
+    ) {
+        Context scope = scope(id, authentication, false);
+        readAudit(
+                scope,
+                RecordAccessOperation.VIEW,
+                "medical_encounters",
+                id,
+                "encounter_conclusion"
+        );
+
+        return new ClinicalDtos.Conclusion(
+                scope.encounter().getClinicalConclusion(),
+                scope.encounter().getUpdatedAt()
+        );
+    }
+
     public Page<DiagnosisRepository.Code> diagnosisCodes(
             String query,
             int page,
@@ -453,18 +477,43 @@ public class ClinicalDocumentationService {
             jdbc.sql("select set_config('lock_timeout', '3s', true)").query(String.class).single();
         }
 
-        var encounter = (write
-                ? medicalEncounterRepository.findByIdForUpdate(id)
-                : medicalEncounterRepository.findByIdAndRoomIdIsNull(id)
-        )
-                .filter(item -> item.getDoctor() != null && doctorId.equals(item.getDoctor().getId()))
+        var managedVisit = medicalEncounterRepository.findManagedVisitId(id);
+
+        Optional<MedicalEncounter> scoped;
+
+        if (managedVisit.isPresent()) {
+            roomCareStore.lockVisit(managedVisit.get(), write);
+
+            if (!roomCareStore.hasChartAccessState(id)) {
+                throw notFound();
+            }
+
+            scoped = write
+                    ? medicalEncounterRepository.findManagedForUpdate(id)
+                    : medicalEncounterRepository.findById(id);
+        } else {
+            scoped = write
+                    ? medicalEncounterRepository.findByIdForUpdate(id)
+                    : medicalEncounterRepository.findByIdAndRoomIdIsNull(id);
+        }
+
+        var encounter = scoped
+                .filter(item -> item.getDoctor() != null
+                        && doctorId.equals(item.getDoctor().getId()))
                 .orElseThrow(ClinicalDocumentationService::notFound);
         UUID patientId = encounter.getPatient().getId();
-        Patient patient = (write ? patientRepository.findByIdForUpdate(patientId) : patientRepository.findById(patientId))
+        var patientRecord = write
+                ? patientRepository.findByIdForUpdate(patientId)
+                : patientRepository.findById(patientId);
+        Patient patient = patientRecord
                 .filter(item -> item.getDeletedAt() == null)
                 .orElseThrow(ClinicalDocumentationService::notFound);
-        Doctor doctor = (write ? doctorRepository.findByIdForUpdate(doctorId) : doctorRepository.findById(doctorId))
-                .filter(item -> item.getDeletedAt() == null && actor.equals(item.getExternalUserId()))
+        var doctorRecord = write
+                ? doctorRepository.findByIdForUpdate(doctorId)
+                : doctorRepository.findById(doctorId);
+        Doctor doctor = doctorRecord
+                .filter(item -> item.getDeletedAt() == null
+                        && actor.equals(item.getExternalUserId()))
                 .orElseThrow(ClinicalDocumentationService::notFound);
 
         if (write) {
@@ -479,6 +528,7 @@ public class ClinicalDocumentationService {
                 actor,
                 doctorId,
                 patient,
+                encounter,
                 encounter.getStatus() != EncounterStatus.COMPLETED
         );
     }
@@ -548,6 +598,7 @@ public class ClinicalDocumentationService {
             UUID actor,
             UUID doctor,
             Patient patient,
+            MedicalEncounter encounter,
             boolean allowDrafts
     ) {
     }

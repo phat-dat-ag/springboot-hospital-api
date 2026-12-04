@@ -62,7 +62,8 @@ public final class IntakeDtos {
             ReceptionQueue queue,
             LocalDate clinicDate,
             long number,
-            String status
+            String status,
+            Instant changedAt
     ) {
     }
 

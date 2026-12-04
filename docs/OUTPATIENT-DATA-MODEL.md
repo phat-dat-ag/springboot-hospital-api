@@ -63,6 +63,7 @@ Amounts are whole VND in `bigint` columns. Aggregations use exact PostgreSQL num
 | V15 | Extend the prescription signature reference, add separate pharmacy sale and sale lines, and provide ancillary event history. |
 | V16 | Add traceable room staff assignments and require managed laboratory performance to follow its linked ancillary authorization. |
 | V17 | Audit reception calls and the serving ticket's link to a visit. Allow repricing only while the scheduled room is unpaid and preserve the final rate and pricing date. Add cashier assignments, payment method and reviewed quote evidence, and immutable room allocations. |
+| V18 | Add revocable physical-room operator grants, physician assignment events, and room call replay records. Enforce one serving ticket per physical room. Existing ticket and encounter identifiers are preserved. |
 
 ## Phase 1 transactional guarantees
 
@@ -91,15 +92,50 @@ reference for those room snapshots. V1–V16 retain their checksums.
 
 V1–V11 keep their original Flyway checksums. Historical encounters and encounters created through the legacy HTTP workflow have one compatibility visit with the same UUID. Their physical room, category, rate and payment are unknown. Those fields stay null and no new clinical, cashier, queue, pharmacy or finalization events are inferred. The encounter status remains authoritative for compatibility visits. Existing signed prescriptions and results retain their historical provenance, and the new signature or workflow links remain unknown until recorded by a supported command.
 
-Patient registration, search and demographic verification have the existing contracts. Doctor selection, encounter creation and replay retain the existing payloads, status codes and role checks. The existing encounter queues, status, chart and visit history operate on compatibility encounters. Managed rooms are excluded from these APIs until their room-level access model is implemented. Old completed-visit responses therefore retain their one-encounter-per-visit meaning. The two technical proxies for User and JWKS are still mapped and documented, and external diagnostic callers have not been ruled out. The old technical authentication echo is already absent in this Hospital checkout. See the [HTTP workflow index](OUTPATIENT-WORKFLOW.md).
+Patient registration, search and demographic verification have the existing
+contracts. Doctor selection and compatibility encounter creation, replay,
+queues, detail, status and history retain their existing scope. The shared
+chart routes support a separate managed authorization path for the currently
+assigned DOCTOR and the paid room encounter. Compatibility history retains
+its one-encounter-per-visit meaning. The technical User and JWKS proxies stay
+available. See the [workflow index and retirement inventory](OUTPATIENT-WORKFLOW.md).
+
+## Phase 2 room lifecycle and locking
+
+A room command uses a per-room advisory lock, checks its active operator
+grant when applicable, locks the managed visit root, and locks the encounter,
+ticket and patient. Doctor actions then check the local profile under lock.
+Chart writes lock the same visit root and encounter before child records.
+Chart reads take a shared visit lock before verifying the current assignment.
+The unique serving-ticket index protects physical room occupancy across
+clinic dates. Review pre-existing serving room tickets before upgrading any
+database that has used direct SQL to operate room queues.
+
+Arrival creates the encounter-scoped support assignment. Physical-room grants
+authorize queue and operational actions. Physician changes write append-only
+events and replace the current `medical_encounters.doctor_id` atomically.
+The assignment association changes independently of chart authorship.
+
+Completion and skip resolve only the selected encounter. Completion posts the
+`served` ticket transition. Skip posts `cancelled` and preserves the patient's
+reason on the room and its status history. Both outcomes retain the actor and
+resolution instant. The visit revision on the last resolved room identifies
+it for clinical finalization. The paid allocation remains linked to that room
+for later settlement.
 
 Apply the parent-owned migrations in numerical order with Flyway validation enabled and write traffic quiesced for the V12 backfill. Confirm time and disk capacity for the update and index builds on a restored copy of the largest expected database. Take and test a PostgreSQL backup with PITR coverage before rollout. Each version is transactional. For a failed migration, retain the logs and Flyway history, identify the last successful version, validate the untouched applied checksums and rerun after correcting the failure. If a successfully applied version causes a problem, deliver a forward correction or restore the pre-release backup into a separate instance for controlled recovery. Preserve writes made since the backup when planning recovery. An older application image may fail Flyway validation against a newer history. For a rollback on the upgraded schema, validate a rollback artifact with the complete migration set before deployment. Keep Flyway clean disabled.
 
 ## Backend handoff
 
-- **Reception and queues.** The [Phase 1 intake APIs](API10-MANAGED-OUTPATIENT-INTAKE.md) return the paid visit UUID, room UUID, encounter UUID, room ticket UUID and clinic-date scope. Phase 2 can use these identities to call waiting room tickets and recover missed tickets in place. Use the original counter and preserve the transition history. The Phase 1 active reception list already includes missed tickets. Phase 2 owns missed-ticket transitions and recovery.
-- **Room care.** Lock the visit first, then the room, patient and clinician as needed. Use the encounter's doctor assignment and the staff assignment table for support staff. Enforce transitions, and write the room status history and clinical audit in the same operation. Preserve patient-requested skip evidence. Resolve applicable room tickets before closing each room. Use separate permissions for cross-room reads and room writes.
-- **Ancillary work.** Record the validated orderer, the performer, status events and any correction reason. Write the cashier decision and its coverage in one transaction. Assess available commitments per visit and record a deposit or top-up when needed. Advance linked lab fulfillment and its parent order together, including verification and audit. Retain performed-service charges even if the originating room is later skipped.
+- **Reception and room care.** The [Phase 2 APIs](API11-MANAGED-ROOM-CARE.md) use the original ticket, encounter and visit IDs to recover missed tickets, assign a physician and resolve rooms independently. Only the currently assigned physician can chart in an in-progress paid room.
+- **Phase 3 ancillary work.** Start with the managed visit root and specific
+  paid, in-progress ordering encounter. Reuse the current doctor assignment,
+  role and profile checks. Authenticate performers against explicit work
+  assignments before accepting results. Reuse encounter and ordering doctor
+  provenance in ancillary orders, then layer in cashier coverage, deposit
+  accounting, result revisions and audit. Extend managed room completion
+  under the visit lock to honor the approved rules for pending required work
+  and verified results. A room skip preserves any separately performed work.
 - **Finalization and cashier.** Use `lock_managed_visit` before taking child locks. The root revision serializes conflicting commands and forces stale transactions at stronger isolation to retry. Keep room resolution, the finalization decision, and related histories atomic when feasible. After finalization, post the source-linked confirmed charges, any balancing movement, and settlement in the same cashier transaction. Compare the complete canonical request when an actor/request key is reused. A uniqueness conflict alone does not prove an identical replay.
 - **Prescribing and pharmacy.** Use the physician's validated identity, audit the signature or replacement, and maintain prescription history. Keep draft replacement and superseding of the original in a single transaction. Authorize stock, price and payment in the pharmacy workflow. Complete the sale in one transaction only when all items are available, using the visit then prescription/sale lock order.
 

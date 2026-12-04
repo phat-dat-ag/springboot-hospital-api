@@ -1,5 +1,9 @@
 # P05 diagnosis catalog and encounter diagnosis recording
 
+For a managed visit, the encounter UUID identifies one room. Shared diagnosis
+and conclusion routes use that room's current assignment, and completion uses
+the [managed room route](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes).
+
 All routes require a current DOCTOR bearer and an active linked doctor
 profile. Encounter operations also require current assignment. Successful
 responses use APIResponse and Cache-Control: no-store.

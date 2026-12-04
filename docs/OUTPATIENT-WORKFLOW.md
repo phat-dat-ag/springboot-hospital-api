@@ -19,8 +19,12 @@ and [development guide](DEVELOPMENT.md).
    Hospital posts the payment, creates one waiting ticket per room, and marks
    the reception ticket served in one transaction.
 4. The registrar or cashier retrieves the paid visit and its ticket summary.
-   Room calling, assignment and clinical access for managed encounters follow
-   in Phase 2.
+   The patient can attend the registered rooms in any order. Room STAFF call
+   and check in the patient, assign an eligible physician, and can record a
+   patient-requested skip.
+5. The assigned physician starts, charts and completes each room. Room staff
+   can recover a missed ticket at its original queue and number. The
+   [room care guide](API11-MANAGED-ROOM-CARE.md) covers both workflows.
 
 The [Phase 1 API guide](API10-MANAGED-OUTPATIENT-INTAKE.md) has exact routes,
 roles, statuses, errors and a synthetic request sequence.
@@ -62,6 +66,20 @@ Use an isolated environment. Start with current STAFF and DOCTOR accounts, a loc
 4. **DOCTOR** can record `{"measurements":{"heartRateBpm":72}}`. Create an assessment with `{"content":"Synthetic assessment."}`, review it, and sign with `{"expectedRevision":"<revision from the reviewed response>"}`. Use the latest returned revision after any edit.
 5. **DOCTOR** records `{"diagnosisCodeId":"<active-catalog-uuid>","primary":true}` and stores a separate `{"conclusion":"Synthetic visit concluded."}`.
 6. **DOCTOR** completes with `{"expectedStatus":"in_progress","status":"completed"}`. A valid start, signed assessment, exactly one active primary diagnosis, and nonblank conclusion are required. Vitals are optional. Use patient visit history to find the completed visit and encounter detail to review the conclusion.
+
+## Legacy route inventory and retirement
+
+| Legacy surface | Managed counterpart and retirement condition |
+| --- | --- |
+| `POST /api/v1/hospital/encounters` | Register a managed visit from a reception ticket, select one or more rooms, and pay through the intake API. Keep legacy registration and replay until managed finalization and history are verified end to end. |
+| `GET /api/v1/hospital/encounters` and `GET /api/v1/hospital/encounters/assigned` | Room-specific queues, the current ticket, and visit progress cover Phase 2. Verify a replacement for the legacy cross-room assigned worklist before retiring it. |
+| `GET /api/v1/hospital/encounters/{id}` and `PATCH /api/v1/hospital/encounters/{id}/status` | Visit progress and room arrival, start, completion and skip cover managed care. Compatibility encounter detail and transitions stay available to existing callers. |
+| `GET /api/v1/hospital/patients/{id}/encounters` and `GET /api/v1/hospital/encounters/{id}/status-history` | Preserve legacy history. Verify managed visit finalization, encounter history exposure and access rules before any retirement decision. |
+| `GET /api/v1/hospital/doctors`, patient APIs, vitals, notes, diagnoses and conclusion | Shared catalog, identity and chart capabilities continue to support current callers. |
+
+External callers of compatibility registration and queue or history contracts
+have yet to be inventoried. Confirm replacement coverage and consumer migration
+before announcing removal. Preserve historical records and their identifiers.
 
 ## Planned Next.js and multi-clinic workflow
 
