@@ -30,7 +30,7 @@ import java.util.UUID;
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @RequiredArgsConstructor
 public class EncounterStatusController extends BaseController {
-    private final EncounterStatusService encounters;
+    private final EncounterStatusService encounterStatusService;
 
     @PatchMapping("/{id}/status")
     @Operation(
@@ -63,7 +63,7 @@ public class EncounterStatusController extends BaseController {
 
             JwtAuthenticationToken authentication
     ) {
-        return success(encounters.changeStatus(
+        return success(encounterStatusService.changeStatus(
                 id,
                 request,
                 authentication

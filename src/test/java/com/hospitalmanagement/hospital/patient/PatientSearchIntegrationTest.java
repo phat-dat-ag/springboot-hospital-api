@@ -66,7 +66,7 @@ class PatientSearchIntegrationTest {
     private static final Instant SAME_CREATED_AT = Instant.parse("2026-11-01T00:00:00Z");
 
     @Autowired
-    private PatientSearchService searches;
+    private PatientSearchService patientSearchService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -190,9 +190,9 @@ class PatientSearchIntegrationTest {
         UUID actor = UUID.randomUUID();
 
         PatientSearchRequest firstPage = criteria(fixture.prefix(), 0, 1, "createdAt,desc");
-        PatientSearchResponse first = searches.searchPatients(firstPage, actor.toString());
-        PatientSearchResponse repeated = searches.searchPatients(firstPage, actor.toString());
-        PatientSearchResponse second = searches.searchPatients(
+        PatientSearchResponse first = patientSearchService.searchPatients(firstPage, actor.toString());
+        PatientSearchResponse repeated = patientSearchService.searchPatients(firstPage, actor.toString());
+        PatientSearchResponse second = patientSearchService.searchPatients(
                 criteria(fixture.prefix(), 1, 1, "createdAt,desc"), actor.toString()
         );
 
@@ -209,7 +209,7 @@ class PatientSearchIntegrationTest {
         assertThat(first.size()).isEqualTo(1);
         assertThat(accessCount(actor)).isEqualTo(3);
 
-        PatientSearchResponse beyond = searches.searchPatients(
+        PatientSearchResponse beyond = patientSearchService.searchPatients(
                 criteria(fixture.prefix(), 2, 1, "createdAt,desc"), actor.toString()
         );
 
@@ -217,7 +217,7 @@ class PatientSearchIntegrationTest {
         assertThat(beyond.totalElements()).isEqualTo(2);
         assertThat(accessCount(actor)).isEqualTo(3);
 
-        PatientSearchResponse missing = searches.searchPatients(
+        PatientSearchResponse missing = patientSearchService.searchPatients(
                 criteria("NoMatches-" + UUID.randomUUID(), 0, 20, "createdAt,desc"),
                 actor.toString()
         );
@@ -232,12 +232,12 @@ class PatientSearchIntegrationTest {
     void sortsByMrnInBothDirections() {
         Fixture fixture = fixture();
 
-        var ascending = searches.searchPatients(
+        var ascending = patientSearchService.searchPatients(
                 criteria(fixture.prefix(), 0, 20, "medicalRecordNumber,asc"),
                 UUID.randomUUID().toString()
         );
 
-        var descending = searches.searchPatients(
+        var descending = patientSearchService.searchPatients(
                 criteria(fixture.prefix(), 0, 20, "medicalRecordNumber,desc"),
                 UUID.randomUUID().toString()
         );
@@ -274,7 +274,7 @@ class PatientSearchIntegrationTest {
 
         UUID actor = UUID.randomUUID();
 
-        PatientSearchResponse result = searches.searchPatients(
+        PatientSearchResponse result = patientSearchService.searchPatients(
                 criteria(fixture.prefix(), 0, 20, "createdAt,desc"),
                 actor.toString()
         );
@@ -327,7 +327,7 @@ class PatientSearchIntegrationTest {
 
         statistics.clear();
 
-        PatientSearchResponse response = searches.searchPatients(
+        PatientSearchResponse response = patientSearchService.searchPatients(
                 criteria(fixture.prefix(), 0, 1, "createdAt,desc"), UUID.randomUUID().toString()
         );
 
@@ -342,27 +342,27 @@ class PatientSearchIntegrationTest {
     @Test
     void rejectsMissingFiltersExcessiveOffsetsAndInvalidDirectServiceCriteria() {
         String actor = UUID.randomUUID().toString();
-        assertThatThrownBy(() -> searches.searchPatients(
+        assertThatThrownBy(() -> patientSearchService.searchPatients(
                 new PatientSearchRequest(null, null, null, null, null, null), actor
         )).isInstanceOfSatisfying(BusinessException.class, exception ->
                 assertThat(exception.getErrorCode())
                         .isEqualTo(ErrorCode.PATIENT_SEARCH_FILTER_REQUIRED));
-        assertThatThrownBy(() -> searches.searchPatients(
+        assertThatThrownBy(() -> patientSearchService.searchPatients(
                 criteria("Example", Integer.MAX_VALUE, 100, "createdAt,desc"), actor
         )).isInstanceOfSatisfying(BusinessException.class, exception ->
                 assertThat(exception.getErrorCode())
                         .isEqualTo(ErrorCode.PATIENT_SEARCH_PAGE_OUT_OF_RANGE));
-        assertThatThrownBy(() -> searches.searchPatients(
+        assertThatThrownBy(() -> patientSearchService.searchPatients(
                 criteria("Example", 0, 101, "createdAt,desc"), actor
         )).isInstanceOf(ConstraintViolationException.class);
-        assertThatThrownBy(() -> searches.searchPatients(
+        assertThatThrownBy(() -> patientSearchService.searchPatients(
                 criteria("Example", 0, 20, "createdAt,desc"), "not-a-uuid"
         )).isInstanceOfSatisfying(BusinessException.class, exception ->
                 assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_ACTOR_ID));
     }
 
     private PatientSearchResponse search(String mrn, String name, LocalDate date) {
-        return searches.searchPatients(
+        return patientSearchService.searchPatients(
                 new PatientSearchRequest(mrn, name, date, null, null, null),
                 UUID.randomUUID().toString()
         );

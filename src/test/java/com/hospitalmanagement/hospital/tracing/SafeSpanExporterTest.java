@@ -53,7 +53,9 @@ class SafeSpanExporterTest {
         }
     }
 
-    private record CapturingExporter(List<SpanData> spans) implements SpanExporter {
+    private record CapturingExporter(
+            List<SpanData> spans
+    ) implements SpanExporter {
         @Override
         public CompletableResultCode export(Collection<SpanData> batch) {
             spans.addAll(batch);

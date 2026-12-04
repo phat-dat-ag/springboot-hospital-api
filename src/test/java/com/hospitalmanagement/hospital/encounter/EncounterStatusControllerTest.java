@@ -52,7 +52,7 @@ class EncounterStatusControllerTest {
     private MockMvc mvc;
 
     @MockitoBean
-    private EncounterStatusService encounters;
+    private EncounterStatusService encounterStatusService;
 
     @MockitoBean
     private JwtDecoder decoder;
@@ -63,7 +63,7 @@ class EncounterStatusControllerTest {
 
         Instant updated = Instant.parse("2026-11-18T00:00:00Z");
 
-        given(encounters.changeStatus(eq(ID), any(), any()))
+        given(encounterStatusService.changeStatus(eq(ID), any(), any()))
                 .willReturn(new EncounterStatusResponse(
                         ID, patient, EncounterStatus.ARRIVED, null, null, updated
                 ));
@@ -84,7 +84,8 @@ class EncounterStatusControllerTest {
         var request = ArgumentCaptor.forClass(ChangeEncounterStatusRequest.class);
 
         var principal = ArgumentCaptor.forClass(JwtAuthenticationToken.class);
-        verify(encounters).changeStatus(eq(ID), request.capture(), principal.capture());
+
+        verify(encounterStatusService).changeStatus(eq(ID), request.capture(), principal.capture());
         assertThat(principal.getValue().getToken().getSubject()).isEqualTo(ACTOR);
 
         assertThat(request.getValue().expectedStatus()).isEqualTo(EncounterStatus.SCHEDULED);
@@ -108,7 +109,7 @@ class EncounterStatusControllerTest {
                 )
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(encounters);
+        verifyNoInteractions(encounterStatusService);
     }
 
     @Test
@@ -125,7 +126,7 @@ class EncounterStatusControllerTest {
                                 + "\"reason\":\"" + "x".repeat(1001) + "\"}"))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(encounters);
+        verifyNoInteractions(encounterStatusService);
     }
 
     @Test
@@ -141,7 +142,7 @@ class EncounterStatusControllerTest {
                     .andExpect(status().isForbidden());
         }
 
-        verifyNoInteractions(encounters);
+        verifyNoInteractions(encounterStatusService);
     }
 
     @ParameterizedTest
@@ -156,7 +157,7 @@ class EncounterStatusControllerTest {
     void mapsSafeBusinessErrors(String code) throws Exception {
         ErrorCode error = ErrorCode.valueOf(code);
 
-        given(encounters.changeStatus(any(), any(), any()))
+        given(encounterStatusService.changeStatus(any(), any(), any()))
                 .willThrow(new BusinessException(error));
 
         mvc.perform(patch(PATH)

@@ -1,0 +1,340 @@
+package com.hospitalmanagement.hospital.outpatient.room;
+
+import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Room;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomProgress;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomTicket;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+@RequiredArgsConstructor
+public class RoomCareStore {
+    private static final String PAID_ROOMS = """
+            SELECT e.id AS encounter_id, e.visit_id, e.patient_id, e.doctor_id,
+                   e.status AS room_status, e.updated_at, e.started_at, e.resolved_at,
+                   e.clinical_conclusion, r.id AS room_id, r.code, r.name,
+                   t.id AS ticket_id, t.ticket_number, t.changed_at, t.status AS ticket_status,
+                   c.clinic_date
+            FROM medical_encounters e
+            JOIN outpatient_rooms r ON r.id = e.room_id
+            JOIN outpatient_tickets t ON t.encounter_id = e.id
+            JOIN outpatient_queue_counters c ON c.id = t.counter_id
+            JOIN patients p ON p.id = e.patient_id AND p.deleted_at IS NULL
+            JOIN outpatient_examination_payment_items item ON item.encounter_id = e.id
+            JOIN active_outpatient_money_movements payment ON payment.id = item.movement_id
+                AND payment.kind = 'examination_payment'
+            WHERE true
+            """;
+
+    private final JdbcClient jdbc;
+
+    public boolean isOperator(UUID room, UUID actor, boolean lock) {
+        return jdbc.sql("""
+                        SELECT id FROM outpatient_room_operator_assignments
+                        WHERE room_id = :room AND staff_user_id = :actor AND ended_at IS NULL
+                        """ + (lock ? " FOR SHARE" : ""))
+                .param("room", room)
+                .param("actor", actor)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
+    }
+
+    public boolean canReadAsOperator(UUID visit, UUID actor) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM medical_encounters e
+                            JOIN outpatient_room_operator_assignments a ON a.room_id = e.room_id
+                            WHERE e.visit_id = :visit AND a.staff_user_id = :actor
+                                AND a.ended_at IS NULL
+                        )
+                        """)
+                .param("visit", visit)
+                .param("actor", actor)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public boolean hasChartAccessState(UUID encounter) {
+        return jdbc.sql("SELECT EXISTS (" + PAID_ROOMS + """
+                        AND e.id = :id AND (
+                            (e.status = 'in_progress' AND t.status = 'serving')
+                            OR (e.status = 'completed' AND t.status = 'served')
+                        ))
+                        """)
+                .param("id", encounter)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public Optional<RoomState> findEncounter(UUID id, boolean lock) {
+        String lockingClause = lock ? " FOR UPDATE OF e, t" : "";
+
+        return jdbc.sql(PAID_ROOMS + " AND e.id = :id" + lockingClause)
+                .param("id", id)
+                .query((row, index) -> state(row))
+                .optional();
+    }
+
+    public Optional<RoomState> findTicket(UUID room, UUID id) {
+        return jdbc.sql(PAID_ROOMS + " AND r.id = :room AND t.id = :id")
+                .param("room", room)
+                .param("id", id)
+                .query((row, index) -> state(row))
+                .optional();
+    }
+
+    public List<RoomProgress> progress(UUID visit) {
+        return jdbc.sql(PAID_ROOMS + " AND e.visit_id = :visit ORDER BY r.code, r.id")
+                .param("visit", visit)
+                .query((row, index) -> state(row).progress())
+                .list();
+    }
+
+    public List<RoomTicket> activeTickets(UUID room, LocalDate date, long after, int limit) {
+        return jdbc.sql(PAID_ROOMS + """
+                        AND r.id = :room AND c.clinic_date = :date AND t.ticket_number > :after
+                        AND t.status IN ('waiting', 'missed', 'serving')
+                        ORDER BY t.ticket_number LIMIT :limit
+                        """)
+                .param("room", room)
+                .param("date", date)
+                .param("after", after)
+                .param("limit", limit)
+                .query((row, index) -> ticket(row))
+                .list();
+    }
+
+    public Optional<RoomTicket> current(UUID room) {
+        return jdbc.sql(PAID_ROOMS + " AND r.id = :room AND t.status = 'serving'")
+                .param("room", room)
+                .query((row, index) -> ticket(row))
+                .optional();
+    }
+
+    public boolean isOccupied(UUID room) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM outpatient_tickets
+                            WHERE room_id = :room AND status = 'serving'
+                        )
+                        """)
+                .param("room", room)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public boolean hasOtherActiveCare(UUID visit, UUID encounter) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM medical_encounters
+                            WHERE visit_id = :visit AND id <> :encounter
+                                AND room_id IS NOT NULL AND status IN ('arrived', 'in_progress')
+                        )
+                        """)
+                .param("visit", visit)
+                .param("encounter", encounter)
+                .query(Boolean.class)
+                .single();
+    }
+
+    public Optional<RoomState> next(UUID room, LocalDate date) {
+        return jdbc.sql(PAID_ROOMS + """
+                        AND r.id = :room AND c.clinic_date = :date
+                        AND t.status = 'waiting' AND e.status = 'scheduled'
+                        ORDER BY t.ticket_number LIMIT 1
+                        """)
+                .param("room", room)
+                .param("date", date)
+                .query((row, index) -> state(row))
+                .optional();
+    }
+
+    public Optional<RoomCall> findCall(UUID id) {
+        return jdbc.sql("""
+                        SELECT ticket_id, actor_user_id FROM outpatient_room_calls
+                        WHERE request_id = :id
+                        """)
+                .param("id", id)
+                .query((row, index) -> new RoomCall(
+                        row.getObject("ticket_id", UUID.class),
+                        row.getObject("actor_user_id", UUID.class)
+                ))
+                .optional();
+    }
+
+    public void recordCall(UUID requestId, UUID ticket, UUID actor) {
+        jdbc.sql("""
+                        INSERT INTO outpatient_room_calls(request_id, ticket_id, actor_user_id)
+                        VALUES (:request, :ticket, :actor)
+                        """)
+                .param("request", requestId)
+                .param("ticket", ticket)
+                .param("actor", actor)
+                .update();
+    }
+
+    public void assignDoctor(RoomState state, UUID doctor, UUID actor) {
+        jdbc.sql("UPDATE medical_encounters SET doctor_id = :doctor WHERE id = :id")
+                .param("doctor", doctor)
+                .param("id", state.progress().encounterId())
+                .update();
+
+        jdbc.sql("""
+                        INSERT INTO outpatient_room_doctor_events(
+                            encounter_id, visit_id, room_id, previous_doctor_id,
+                            doctor_id, actor_user_id
+                        )
+                        VALUES (:encounter, :visit, :room, :previous, :doctor, :actor)
+                        """)
+                .param("encounter", state.progress().encounterId())
+                .param("visit", state.progress().ticket().visitId())
+                .param("room", state.progress().room().id())
+                .param("previous", state.progress().doctorId())
+                .param("doctor", doctor)
+                .param("actor", actor)
+                .update();
+    }
+
+    public void recordAttendingStaff(RoomState state, UUID actor) {
+        jdbc.sql("""
+                        INSERT INTO outpatient_room_staff_assignments(
+                            encounter_id, visit_id, room_id, staff_user_id, assigned_by_user_id
+                        )
+                        VALUES (:encounter, :visit, :room, :actor, :actor)
+                        ON CONFLICT (encounter_id, staff_user_id) WHERE ended_at IS NULL DO NOTHING
+                        """)
+                .param("encounter", state.progress().encounterId())
+                .param("visit", state.progress().ticket().visitId())
+                .param("room", state.progress().room().id())
+                .param("actor", actor)
+                .update();
+    }
+
+    public void changeStatus(RoomState state, String target, UUID actor, String reason) {
+        OffsetDateTime occurredAt = jdbc.sql("""
+                        UPDATE medical_encounters
+                        SET status = :target,
+                            started_at = CASE WHEN :target = 'in_progress' THEN clock_timestamp()
+                                ELSE started_at END,
+                            ended_at = CASE WHEN :target = 'completed'
+                                OR (:target = 'skipped' AND started_at IS NOT NULL)
+                                THEN greatest(clock_timestamp(), started_at) ELSE ended_at END,
+                            resolved_by_user_id = CASE WHEN :target IN ('completed', 'skipped')
+                                THEN CAST(:actor AS uuid) ELSE NULL END,
+                            resolved_at = CASE WHEN :target IN ('completed', 'skipped')
+                                THEN clock_timestamp() ELSE NULL END,
+                            resolution_reason = CASE WHEN :target = 'skipped'
+                                THEN :reason ELSE NULL END
+                        WHERE id = :id RETURNING updated_at
+                        """)
+                .param("id", state.progress().encounterId())
+                .param("target", target)
+                .param("actor", actor)
+                .param("reason", reason)
+                .query(OffsetDateTime.class)
+                .single();
+
+        jdbc.sql("""
+                        INSERT INTO encounter_status_histories(
+                            encounter_id, from_status, to_status, actor_user_id, reason, occurred_at
+                        )
+                        VALUES (:id, :previous, :target, :actor, :reason, :occurred)
+                        """)
+                .param("id", state.progress().encounterId())
+                .param("previous", state.progress().status())
+                .param("target", target)
+                .param("actor", actor)
+                .param("reason", reason)
+                .param("occurred", occurredAt)
+                .update();
+    }
+
+    public List<UUID> unresolved(UUID encounter, boolean requiredOnly) {
+        return jdbc.sql("""
+                        SELECT o.id FROM ancillary_orders o
+                        WHERE ordering_encounter_id = :encounter AND (NOT :required OR is_required)
+                          AND (o.status IN ('ordered', 'in_progress') OR (
+                            o.status = 'completed' AND NOT EXISTS (
+                                SELECT 1 FROM ancillary_result_revisions r WHERE r.order_id = o.id
+                            ) AND NOT EXISTS (
+                                SELECT 1 FROM lab_orders lab
+                                JOIN lab_order_items item ON item.lab_order_id = lab.id
+                                JOIN lab_results result ON result.lab_order_item_id = item.id
+                                WHERE lab.ancillary_order_id = o.id AND result.status = 'verified'
+                            )
+                          ))
+                        ORDER BY o.id LIMIT 50
+                        """)
+                .param("encounter", encounter)
+                .param("required", requiredOnly)
+                .query(UUID.class)
+                .list();
+    }
+
+    public Optional<RoomProgress> findPaidRoomProgress(UUID encounter, boolean lock) {
+        return findEncounter(encounter, lock).map(RoomState::progress);
+    }
+
+    private static RoomTicket ticket(ResultSet row) throws SQLException {
+        return new RoomTicket(
+                row.getObject("ticket_id", UUID.class),
+                row.getObject("visit_id", UUID.class),
+                row.getObject("encounter_id", UUID.class),
+                row.getObject("room_id", UUID.class),
+                row.getObject("clinic_date", LocalDate.class),
+                row.getLong("ticket_number"),
+                row.getString("ticket_status"),
+                instant(row, "changed_at")
+        );
+    }
+
+    private static RoomState state(ResultSet row) throws SQLException {
+        RoomTicket ticket = ticket(row);
+        Room room = new Room(ticket.roomId(), row.getString("code"), row.getString("name"));
+        RoomProgress progress = new RoomProgress(
+                ticket.encounterId(),
+                room,
+                ticket,
+                row.getObject("doctor_id", UUID.class),
+                row.getString("room_status"),
+                instant(row, "updated_at"),
+                instant(row, "started_at"),
+                instant(row, "resolved_at")
+        );
+
+        return new RoomState(
+                progress, row.getObject("patient_id", UUID.class),
+                row.getString("clinical_conclusion")
+        );
+    }
+
+    private static Instant instant(ResultSet row, String column) throws SQLException {
+        OffsetDateTime value = row.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
+    public record RoomState(
+        RoomProgress progress,
+        UUID patientId,
+        String conclusion
+    ) {
+    }
+
+    public record RoomCall(
+        UUID ticketId,
+        UUID actor
+    ) {
+    }
+}

@@ -27,15 +27,17 @@ public final class SecurityMetrics {
     public void completed(String method, String route, boolean internal, int status) {
         String operation;
 
-        if (method.equals("POST") && "/auth/login".equals(route))
+        if (method.equals("POST") && "/auth/login".equals(route)) {
             operation = "login";
-        else if (method.equals("POST") && "/auth/refresh".equals(route))
+        } else if (method.equals("POST") && "/auth/refresh".equals(route)) {
             operation = "refresh";
-        else if (status == 401)
+        } else if (status == 401) {
             operation = internal ? "internal_authentication" : "authentication";
-        else if (status == 403)
+        } else if (status == 403) {
             operation = "authorization";
-        else return;
+        } else {
+            return;
+        }
 
         String result = status >= 200 && status < 300 ? "success" : "failure";
 

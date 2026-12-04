@@ -1,25 +1,37 @@
 package com.hospitalmanagement.hospital.logging.filter;
 
 import com.hospitalmanagement.hospital.logging.StructuredJsonEncoder;
-import ch.qos.logback.classic.Logger;
+
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.*;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.mock.web.*;
+import org.springframework.mock.web.MockAsyncContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerMapping;
 
-import java.util.*;
-import java.nio.charset.StandardCharsets;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletResponse;
 
-import static org.assertj.core.api.Assertions.*;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RequestLoggingFilterTest {
     private final RequestLoggingFilter filter = new RequestLoggingFilter();
@@ -218,7 +230,7 @@ class RequestLoggingFilterTest {
 
     @Test
     void sendErrorDoesNotPrematurelyRecordStatusBeforeContainerErrorHandling() throws Exception {
-        filter.doFilter(request, response, (a, b) -> ((jakarta.servlet.http.HttpServletResponse) b).sendError(401, "secret"));
+        filter.doFilter(request, response, (a, b) -> ((HttpServletResponse) b).sendError(401, "secret"));
         assertThat(events).isEmpty();
         RequestLoggingFilter.completeRequest(request);
         assertThat(events).hasSize(1);
@@ -253,7 +265,11 @@ class RequestLoggingFilterTest {
         }
         response.setStatus(503);
         async.complete();
-        for (var listener : async.getListeners()) listener.onComplete(error);
+
+        for (var listener : async.getListeners()) {
+            listener.onComplete(error);
+        }
+
         assertThat(events).hasSize(1);
         var record = json(events.get(0));
         assertThat(record.path("http.response.status_code").asInt()).isEqualTo(503);
@@ -300,7 +316,7 @@ class RequestLoggingFilterTest {
         });
         assertThat(events).isEmpty();
         filter.doFilter(new MockHttpServletRequest("GET", "/actuator/health/readiness"), new MockHttpServletResponse(),
-                (a, b) -> ((jakarta.servlet.http.HttpServletResponse) b).setStatus(503));
+                (a, b) -> ((HttpServletResponse) b).setStatus(503));
         assertThat(events).hasSize(1);
         assertThat(events.get(0).getLevel()).isEqualTo(Level.ERROR);
     }

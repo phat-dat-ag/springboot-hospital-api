@@ -29,7 +29,7 @@ import java.util.UUID;
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @RequiredArgsConstructor
 public class EncounterReadController extends BaseController {
-    private final EncounterReadService encounters;
+    private final EncounterReadService encounterReadService;
 
     @GetMapping
     @Operation(summary = "Read the clinic reception queue as STAFF")
@@ -54,7 +54,17 @@ public class EncounterReadController extends BaseController {
 
             JwtAuthenticationToken authentication
     ) {
-        return success(encounters.queue(date, status, page, size, false, authentication), noStore());
+        return success(
+                encounterReadService.queue(
+                        date,
+                        status,
+                        page,
+                        size,
+                        false,
+                        authentication
+                ),
+                noStore()
+        );
     }
 
     @GetMapping("/assigned")
@@ -82,7 +92,17 @@ public class EncounterReadController extends BaseController {
 
             JwtAuthenticationToken authentication
     ) {
-        return success(encounters.queue(date, status, page, size, true, authentication), noStore());
+        return success(
+                encounterReadService.queue(
+                        date,
+                        status,
+                        page,
+                        size,
+                        true,
+                        authentication
+                ),
+                noStore()
+        );
     }
 
     @GetMapping("/{id}")
@@ -98,7 +118,10 @@ public class EncounterReadController extends BaseController {
             @PathVariable UUID id,
             JwtAuthenticationToken authentication
     ) {
-        return success(encounters.details(id, authentication), noStore());
+        return success(
+                encounterReadService.details(id, authentication),
+                noStore()
+        );
     }
 
     @GetMapping("/{id}/status-history")
@@ -110,7 +133,10 @@ public class EncounterReadController extends BaseController {
             @RequestParam(defaultValue = "20") int size,
             JwtAuthenticationToken authentication
     ) {
-        return success(encounters.statusHistory(id, cursor, size, authentication), noStore());
+        return success(
+                encounterReadService.statusHistory(id, cursor, size, authentication),
+                noStore()
+        );
     }
 
     private static ResponseEntity.BodyBuilder noStore() {

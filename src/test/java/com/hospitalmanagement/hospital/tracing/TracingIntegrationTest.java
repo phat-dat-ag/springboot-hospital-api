@@ -273,7 +273,7 @@ class TracingIntegrationTest {
         private final RestClient.Builder builder;
         private final Tracer tracer;
 
-        ProbeController(RestClient.Builder builder, Tracer tracer) {
+        private ProbeController(RestClient.Builder builder, Tracer tracer) {
             this.builder = builder;
             this.tracer = tracer;
         }

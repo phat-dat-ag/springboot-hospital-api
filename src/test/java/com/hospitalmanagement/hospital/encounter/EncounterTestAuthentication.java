@@ -9,7 +9,7 @@ final class EncounterTestAuthentication {
     private EncounterTestAuthentication() {
     }
 
-    static JwtAuthenticationToken authentication(String actor, String role) {
+    public static JwtAuthenticationToken authentication(String actor, String role) {
         Jwt jwt = Jwt.withTokenValue("test-token")
                 .header("alg", "RS256")
                 .subject(actor)

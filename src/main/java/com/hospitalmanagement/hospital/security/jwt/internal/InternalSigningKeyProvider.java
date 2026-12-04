@@ -113,7 +113,10 @@ public final class InternalSigningKeyProvider {
         return activeSigningKey;
     }
 
-    record SigningKey(String kid, RSAPrivateKey privateKey) {
+    record SigningKey(
+            String kid,
+            RSAPrivateKey privateKey
+    ) {
         @Override
         public String toString() {
             return "SigningKey[kid=" + kid + ", privateKey=[REDACTED]]";

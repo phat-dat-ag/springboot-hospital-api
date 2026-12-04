@@ -86,13 +86,13 @@ class EncounterStatusIntegrationTest {
             UUID.fromString("00000000-0000-0000-0000-00000000e002");
 
     @Autowired
-    private EncounterStatusService encounters;
+    private EncounterStatusService encounterStatusService;
 
     @MockitoBean
     private UserServiceClient accounts;
 
     @Autowired
-    private PatientService registrations;
+    private PatientService patientService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -315,7 +315,7 @@ class EncounterStatusIntegrationTest {
     void rejectsUnknownEncounterAndInactivePatient() {
         Fixture fixture = fixture("arrived", true);
 
-        assertError(ErrorCode.ENCOUNTER_NOT_FOUND, () -> encounters.changeStatus(
+        assertError(ErrorCode.ENCOUNTER_NOT_FOUND, () -> encounterStatusService.changeStatus(
                 UUID.randomUUID(),
                 request("arrived", "in_progress", null),
                 authentication(fixture.actor().toString(), "ROLE_DOCTOR")
@@ -443,7 +443,7 @@ class EncounterStatusIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT clinical_conclusion FROM medical_encounters WHERE id = ?",
                 String.class, visit.encounter())).isEqualTo(conclusion);
 
-        assertError(ErrorCode.ENCOUNTER_NOT_FOUND, () -> encounters.changeStatus(
+        assertError(ErrorCode.ENCOUNTER_NOT_FOUND, () -> encounterStatusService.changeStatus(
                 visit.encounter(), request("in_progress", "completed", null),
                 authentication(other.actor().toString(), "ROLE_DOCTOR")
         ));
@@ -1110,7 +1110,7 @@ class EncounterStatusIntegrationTest {
                                 .authorities(createAuthorityList("ROLE_DOCTOR")))
                         .contentType(MediaType.APPLICATION_JSON).content(begin))
                 .andExpect(status().isNotFound());
-        assertError(ErrorCode.ENCOUNTER_ACCESS_DENIED, () -> encounters.changeStatus(
+        assertError(ErrorCode.ENCOUNTER_ACCESS_DENIED, () -> encounterStatusService.changeStatus(
                 fixture.encounter(),
                 request("arrived", "cancelled", "Test"),
                 authentication(fixture.actor().toString(), "ROLE_DOCTOR")
@@ -1127,7 +1127,7 @@ class EncounterStatusIntegrationTest {
 
             assertError(
                     ErrorCode.ENCOUNTER_CHANGE_FAILED,
-                    () -> encounters.changeStatus(
+                    () -> encounterStatusService.changeStatus(
                             fixture.encounter(),
                             request("arrived", "in_progress", null),
                             authentication(actor.toString(), "ROLE_DOCTOR")
@@ -1395,7 +1395,7 @@ class EncounterStatusIntegrationTest {
 
     @Test
     void registrationStillUsesDatabaseDefaultAuditTimestamp() {
-        var registered = registrations.registerPatient(new RegisterPatientRequest(
+        var registered = patientService.registerPatient(new RegisterPatientRequest(
                 "REG-" + UUID.randomUUID(), "Synthetic", null, null, null, List.of()
         ), UUID.randomUUID().toString());
 
@@ -1469,7 +1469,7 @@ class EncounterStatusIntegrationTest {
             String target,
             String reason
     ) {
-        return encounters.changeStatus(
+        return encounterStatusService.changeStatus(
                 fixture.encounter(),
                 request(expected, target, reason),
                 authentication(fixture.actor().toString(),
@@ -1527,7 +1527,12 @@ class EncounterStatusIntegrationTest {
                 );
     }
 
-    record Fixture(UUID encounter, UUID patient, UUID doctor, UUID actor) {
+    record Fixture(
+            UUID encounter,
+            UUID patient,
+            UUID doctor,
+            UUID actor
+    ) {
     }
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -60,7 +60,7 @@ class OutpatientRegistrationIntegrationTest {
     private Clock clinicClock;
 
     @Autowired
-    private EncounterRegistrationService registrations;
+    private EncounterRegistrationService encounterRegistrationService;
 
     @MockitoBean
     private UserServiceClient accounts;
@@ -329,11 +329,11 @@ class OutpatientRegistrationIntegrationTest {
         try {
             var first = executor.submit(() -> {
                 start.await();
-                return registrations.register(actor, key, request);
+                return encounterRegistrationService.register(actor, key, request);
             });
             var second = executor.submit(() -> {
                 start.await();
-                return registrations.register(actor, key, request);
+                return encounterRegistrationService.register(actor, key, request);
             });
             start.countDown();
 
@@ -354,15 +354,15 @@ class OutpatientRegistrationIntegrationTest {
         UUID doctor = doctor(UUID.randomUUID(), eligibleAccount(), "duplicate check", null);
         String actor = UUID.randomUUID().toString();
         var request = new RegisterEncounterRequest(patient, doctor, "Routine", null);
-        var first = registrations.register(actor, "first", request);
+        var first = encounterRegistrationService.register(actor, "first", request);
 
-        assertThatThrownBy(() -> registrations.register(actor, "second", request))
+        assertThatThrownBy(() -> encounterRegistrationService.register(actor, "second", request))
                 .isInstanceOfSatisfying(BusinessException.class, failure ->
                         assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.ENCOUNTER_OPEN_VISIT));
 
         var tomorrow = LocalDate.now(clinicClock).plusDays(1)
                 .atStartOfDay(clinicClock.getZone()).toInstant();
-        var next = registrations.register(actor, "second",
+        var next = encounterRegistrationService.register(actor, "second",
                 new RegisterEncounterRequest(patient, doctor, "Routine", tomorrow));
         assertThat(next.encounter().encounterNumber())
                 .isNotEqualTo(first.encounter().encounterNumber());
@@ -402,7 +402,7 @@ class OutpatientRegistrationIntegrationTest {
         start.await();
 
         try {
-            assertThat(registrations.register(actor, key, request).replay()).isFalse();
+            assertThat(encounterRegistrationService.register(actor, key, request).replay()).isFalse();
             return "created";
         } catch (BusinessException failure) {
             return failure.getErrorCode().name();
@@ -450,7 +450,7 @@ class OutpatientRegistrationIntegrationTest {
         UUID actor = UUID.randomUUID();
         var command = new RegisterEncounterRequest(patient, doctor, "Routine", null);
 
-        assertThatThrownBy(() -> registrations.register(actor.toString(), "retry", command))
+        assertThatThrownBy(() -> encounterRegistrationService.register(actor.toString(), "retry", command))
                 .isInstanceOfSatisfying(BusinessException.class, failure ->
                         assertThat(failure.getErrorCode())
                                 .isEqualTo(ErrorCode.ENCOUNTER_REGISTRATION_FAILED));
@@ -463,7 +463,7 @@ class OutpatientRegistrationIntegrationTest {
                 .isZero();
 
         jdbc.update("UPDATE patients SET given_name = 'Synthetic' WHERE id = ?", patient);
-        assertThat(registrations.register(actor.toString(), "retry", command).replay()).isFalse();
+        assertThat(encounterRegistrationService.register(actor.toString(), "retry", command).replay()).isFalse();
     }
 
     private String bearer(int role, UUID actor) {

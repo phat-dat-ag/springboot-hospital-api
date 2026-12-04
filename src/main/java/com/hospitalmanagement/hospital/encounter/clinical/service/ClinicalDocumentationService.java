@@ -2,7 +2,7 @@ package com.hospitalmanagement.hospital.encounter.clinical.service;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
-import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
+import com.hospitalmanagement.hospital.encounter.clinical.repository.DiagnosisRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.CreateNote;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.EditNote;
@@ -20,7 +20,8 @@ import com.hospitalmanagement.hospital.encounter.entity.MedicalEncounter;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
-import com.hospitalmanagement.hospital.outpatient.RoomCareStore;
+import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareStore;
 import com.hospitalmanagement.hospital.patient.entity.ClinicalAuditLog;
 import com.hospitalmanagement.hospital.patient.entity.MedicalRecordAccessLog;
 import com.hospitalmanagement.hospital.patient.entity.Patient;
@@ -65,6 +66,7 @@ public class ClinicalDocumentationService {
     private final DoctorEligibility doctorEligibility;
     private final MedicalEncounterRepository medicalEncounterRepository;
     private final RoomCareStore roomCareStore;
+    private final OutpatientVisitRepository outpatientVisitRepository;
     private final DoctorRepository doctorRepository;
     private final PatientRepository patientRepository;
     private final ClinicalDocumentationRepository clinicalDocumentationRepository;
@@ -482,7 +484,7 @@ public class ClinicalDocumentationService {
         Optional<MedicalEncounter> scoped;
 
         if (managedVisit.isPresent()) {
-            roomCareStore.lockVisit(managedVisit.get(), write);
+            outpatientVisitRepository.lockVisit(managedVisit.get(), write);
 
             if (!roomCareStore.hasChartAccessState(id)) {
                 throw notFound();

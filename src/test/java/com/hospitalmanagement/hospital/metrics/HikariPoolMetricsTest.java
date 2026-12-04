@@ -4,13 +4,15 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Actual Hikari tracking with a JDBC stub; no external database or pool sizing changes.
@@ -43,8 +45,9 @@ class HikariPoolMetricsTest {
                 assertThat(registry.get("hikaricp.connections.acquire").timer().count()).isEqualTo(1);
             }
             // Hikari caches pool snapshots for one second; wait for the next refresh.
-            for (int i = 0; i < 150 && registry.get("hikaricp.connections.idle").gauge().value() != 1; i++)
+            for (int i = 0; i < 150 && registry.get("hikaricp.connections.idle").gauge().value() != 1; i++) {
                 Thread.sleep(10);
+            }
 
             assertThat(registry.get("hikaricp.connections.idle").gauge().value()).isEqualTo(1);
             assertThat(registry.getMeters()).allSatisfy(meter -> assertThat(meter.getId().getTags()).hasSize(1));

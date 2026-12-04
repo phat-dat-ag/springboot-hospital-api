@@ -85,7 +85,10 @@ public class UnreadableRequestDetails {
         return path.isEmpty() || path.length() > 128 ? "request" : path.toString();
     }
 
-    public record InvalidEnum(String field, List<String> allowedValues) {
+    public record InvalidEnum(
+            String field,
+            List<String> allowedValues
+    ) {
         public InvalidEnum {
             allowedValues = List.copyOf(allowedValues);
         }

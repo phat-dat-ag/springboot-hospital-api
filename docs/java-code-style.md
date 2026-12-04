@@ -2,7 +2,8 @@
 
 ## Purpose and scope
 
-This Java 21 Spring Boot service requires all rules below for every Java file
+This Spring Boot service targets Java 17 in Maven and runs on Java 21 in
+Docker. Follow the rules below for every Java file
 created or modified, including production code, tests, configuration, security,
 controllers, services, repositories, filters, and utilities. These rules are
 mandatory, not optional suggestions.
@@ -616,6 +617,132 @@ Prefer readable vertical structure over minimizing the number of lines. However:
 - Do not change program behavior solely to improve formatting.
 - Preserve Java semantics.
 
+## R20 — Deliberate Visibility
+
+Declare visibility explicitly on handwritten methods and constructors and
+on fields outside the JPA convention in R21. Use `private` for class-only
+helpers and fields. Use `public` for intended service, repository, and store
+operations called by collaborators, including callers in the same package.
+Choose `protected` for an inheritance contract, such as a fixture member
+used by subclasses or a JPA constructor that supports proxies. Make the
+signature types accessible to the method's intended callers. Expose only
+the types those callers need.
+
+Retain package access only for a documented boundary or framework
+convention. Document the reason next to the declaration or for the group
+in the style guide. Check Spring factory methods, transaction and security
+proxies, and reflection-based discovery before changing visibility.
+Interface members, record components, enum constructors, parameters, and
+local variables follow Java's visibility rules. Avoid redundant modifiers.
+
+```java
+@Service
+class AncillaryWorkService {
+    private final AncillaryOrderStore orderStore;
+
+    public AncillaryWorkService(AncillaryOrderStore orderStore) {
+        this.orderStore = orderStore;
+    }
+}
+```
+
+Current package-access exceptions in Hospital are:
+
+- Spring bean factories in `MetricsConfiguration`,
+  `MetricsEndpointConfiguration`, `TracingConfiguration`, and nested test
+  configurations are container entry points. Their package access keeps
+  them out of the application-facing Java API and supports Spring proxying.
+- `IntakeDtos` keeps its enum-to-database conversions and reception category
+  compatibility check within intake. `AncillaryOrderStore.instant` is a
+  shared JDBC mapping helper within ancillary persistence.
+- `InternalSigningKeyProvider.getActiveSigningKey` and its `SigningKey`
+  record are limited to the internal JWT signing package because they expose
+  private signing material. The three-argument `InternalJwtTokenService`
+  constructor is the package's test seam for a deterministic signing clock.
+- JUnit test and lifecycle methods, parameter sources, and `@TempDir` fields
+  follow the test framework's package-access convention. Test-only MVC
+  probes and `@DynamicPropertySource` callbacks are framework entry points
+  kept inside their test fixtures.
+
+## R21 — JPA Entity Field Annotations
+
+Every `@Entity` declares both Lombok annotations. Import `lombok.AccessLevel`
+and the two annotations from `lombok.experimental`.
+
+```java
+@Entity
+@FieldNameConstants(innerTypeName = "Fields", level = AccessLevel.PUBLIC)
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Doctor {
+    @Id
+    UUID id;
+}
+```
+
+Omit explicit `private` on ordinary entity instance fields that receive
+private visibility from `@FieldDefaults`. Declare visibility deliberately
+on the entity type and its handwritten methods and constructors. Review
+static fields and intentional field visibility exceptions separately.
+Keep the JPA access strategy, mappings, constructor contracts, effective
+field visibility, and proxy behavior.
+A mapped superclass without `@Entity` follows its own existing contract.
+Review any existing `Fields` type or reflection-sensitive member before
+changing it. Use generated constants where the Java attribute name is the
+intended contract. Database columns and JSON fields may use different names.
+
+## R22 — One Record Component Per Line
+
+For every record with components, put the opening parenthesis on the
+declaration line. Put each component on its own line and align the closing
+parenthesis with the declaration. Apply the same format to top-level, nested,
+and local records, including single-component records. Keep component
+annotations on their own lines. Configure any formatter to preserve this
+layout.
+
+```java
+record RatePeriod(
+        UUID id,
+        LocalDate start,
+        LocalDate end
+) {
+}
+```
+
+## R23 — Name Injected Services and Repositories by Type
+
+Name an injected service or repository field and its constructor parameter
+after the declared type in lower camel case. Keep the type suffix and use
+the declared interface name for an interface. Apply the same rule to
+existing service and persistence components with names such as
+`ExaminationPricing` and `IntakeStore`. If two dependencies have the same
+type, distinguish the roles while retaining the suffix. Check qualifiers,
+bean names, test overrides, and reflective references before renaming.
+
+```java
+private final RoomCareService roomCareService;
+private final PatientRepository patientRepository;
+private final PatientRepository archivePatientRepository;
+private final IntakeStore intakeStore;
+```
+
+## R24 — Organize Packages by Capability
+
+Keep related controllers, models, services, and persistence near their
+business capability. Split into narrower layers when several classes justify
+the boundary. For example, outpatient intake, room care, and ancillary work
+have separate capability packages. Shared visit locking, ticket transitions,
+cashier assignment checks, and audit operations have explicit owners.
+Keep class-only helpers private and preserve documented package boundaries.
+Expose deliberate collaborator operations as described in R20. Keep tests with their feature
+where practical. Cross-capability integration tests may live with the shared
+workflow fixture.
+
+When moving a type, check its qualified references in Java, resources, and
+documentation. Verify Spring and JPA scanning, default and qualified bean
+selection, validation and Jackson contracts, and transaction and security
+proxies. Reuse existing service and persistence responsibilities.
+
 ## Mandatory Final Self-Review
 
 Before completing any coding task, inspect every Java file created or modified.
@@ -642,6 +769,10 @@ Verify all of the following:
 18. Formatting is readable without unnecessary vertical expansion.
 19. Business logic, security behavior, public API contracts, and test expectations
     remain unchanged by formatting.
+20. Visibility is intentional and each JPA entity has the required annotations.
+21. Record components and service or repository dependency names follow R22
+    and R23.
+22. Package moves preserve binding, discovery, mappings, and runtime behavior.
 
 If formatting checks, compilation, or tests are available and appropriate,
 execute them. Do not claim any verification passed unless actually executed.

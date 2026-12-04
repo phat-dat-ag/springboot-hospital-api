@@ -32,30 +32,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 abstract class ManagedOutpatientApiFixture {
-    static final String HOSPITAL = "/api/v1/hospital";
-    static final String INTAKE = HOSPITAL + "/outpatient";
-    static final String RECEPTION = INTAKE + "/reception";
-    static final String ROOMS = INTAKE + "/rooms/";
-    static final String ROOM_CARE = INTAKE + "/room-encounters/";
-    static final String CHART = HOSPITAL + "/encounters/";
+    private static final String HOSPITAL = "/api/v1/hospital";
+    protected static final String INTAKE = HOSPITAL + "/outpatient";
+    protected static final String RECEPTION = INTAKE + "/reception";
+    protected static final String ROOMS = INTAKE + "/rooms/";
+    protected static final String ROOM_CARE = INTAKE + "/room-encounters/";
+    protected static final String CHART = HOSPITAL + "/encounters/";
 
     @Autowired
-    JdbcTemplate jdbc;
+    protected JdbcTemplate jdbc;
 
     @Autowired
-    MockMvc mvc;
+    protected MockMvc mvc;
 
     @Autowired
-    ObjectMapper json;
+    private ObjectMapper json;
 
     @Autowired
-    Clock clinicClock;
+    private Clock clinicClock;
 
     @MockitoBean
-    JwtDecoder decoder;
+    private JwtDecoder decoder;
 
     @MockitoBean
-    UserServiceClient accounts;
+    private UserServiceClient accounts;
 
     @BeforeEach
     void seedRates() {
@@ -70,7 +70,7 @@ abstract class ManagedOutpatientApiFixture {
         }
     }
 
-    JsonNode pay(
+    protected JsonNode pay(
             Actor registrar,
             Actor cashier,
             String reception,
@@ -92,7 +92,7 @@ abstract class ManagedOutpatientApiFixture {
         )).andExpect(status().isCreated()));
     }
 
-    JsonNode writeChart(UUID encounter, Actor doctor, UUID foreignNote) throws Exception {
+    protected JsonNode writeChart(UUID encounter, Actor doctor, UUID foreignNote) throws Exception {
         String path = CHART + encounter;
         if (foreignNote != null) {
             get(path + "/notes/" + foreignNote, doctor).andExpect(status().isNotFound());
@@ -127,7 +127,7 @@ abstract class ManagedOutpatientApiFixture {
         return note;
     }
 
-    void assign(
+    protected void assign(
             UUID visit,
             UUID encounter,
             Actor operator,
@@ -145,7 +145,7 @@ abstract class ManagedOutpatientApiFixture {
                 .andExpect(jsonPath("$.data.doctorId").value(doctor.id().toString()));
     }
 
-    Actor cashier() {
+    protected Actor cashier() {
         Actor actor = actor(3);
         jdbc.update("""
                 INSERT INTO outpatient_cashier_assignments(staff_user_id, assigned_by_user_id)
@@ -154,7 +154,7 @@ abstract class ManagedOutpatientApiFixture {
         return actor;
     }
 
-    UUID room(Actor staff) {
+    protected UUID room(Actor staff) {
         UUID room = UUID.randomUUID();
         jdbc.update("INSERT INTO outpatient_rooms(id, code, name) VALUES (?, ?, 'Synthetic room')",
                 room, "TEST-" + room);
@@ -162,7 +162,7 @@ abstract class ManagedOutpatientApiFixture {
         return room;
     }
 
-    void grant(UUID room, Actor staff) {
+    protected void grant(UUID room, Actor staff) {
         jdbc.update("""
                 INSERT INTO outpatient_room_operator_assignments(
                     room_id, staff_user_id, assigned_by_user_id
@@ -170,7 +170,7 @@ abstract class ManagedOutpatientApiFixture {
                 """, room, staff.id());
     }
 
-    Doctor doctor() {
+    protected Doctor doctor() {
         Actor actor = actor(4);
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -184,7 +184,7 @@ abstract class ManagedOutpatientApiFixture {
         return new Doctor(id, actor);
     }
 
-    Actor actor(int role) {
+    protected Actor actor(int role) {
         UUID id = UUID.randomUUID();
         String token = "room-test-" + id;
         given(decoder.decode(token)).willReturn(Jwt.withTokenValue(token)
@@ -192,54 +192,54 @@ abstract class ManagedOutpatientApiFixture {
         return new Actor(id, "Bearer " + token);
     }
 
-    String issueAndCall(Actor registrar, String lane) throws Exception {
+    protected String issueAndCall(Actor registrar, String lane) throws Exception {
         String ticket = issue(registrar, lane);
         post(RECEPTION + "/calls", registrar, Map.of("requestId", UUID.randomUUID(), "queue", lane))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(ticket));
         return ticket;
     }
 
-    String issue(Actor registrar, String lane) throws Exception {
+    protected String issue(Actor registrar, String lane) throws Exception {
         return data(post(RECEPTION + "/tickets", registrar, Map.of(
                 "requestId", UUID.randomUUID(), "queue", lane
         )).andExpect(status().isCreated())).get("id").asText();
     }
 
-    JsonNode call(UUID room, Actor staff) throws Exception {
+    protected JsonNode call(UUID room, Actor staff) throws Exception {
         return data(post(ROOMS + room + "/calls", staff, Map.of("requestId", UUID.randomUUID()))
                 .andExpect(status().isOk()));
     }
 
-    JsonNode roomFrom(JsonNode visit, UUID room) {
+    protected JsonNode roomFrom(JsonNode visit, UUID room) {
         return visit.get("rooms").valueStream()
                 .filter(item -> room.equals(id(item.get("room"), "id")))
                 .findFirst()
                 .orElseThrow();
     }
 
-    Map<String, String> ticketChange(JsonNode ticket) {
+    protected Map<String, String> ticketChange(JsonNode ticket) {
         return Map.of("expectedChangedAt", ticket.get("changedAt").asText());
     }
 
-    UUID id(JsonNode value, String key) {
+    protected UUID id(JsonNode value, String key) {
         return UUID.fromString(value.get(key).asText());
     }
 
-    JsonNode data(ResultActions response) throws Exception {
+    protected JsonNode data(ResultActions response) throws Exception {
         byte[] body = response.andReturn().getResponse().getContentAsByteArray();
         return json.readTree(body).get("data");
     }
 
-    ResultActions get(String path, Actor actor) throws Exception {
+    protected ResultActions get(String path, Actor actor) throws Exception {
         return mvc.perform(MockMvcRequestBuilders.get(path)
                 .header("Authorization", actor.bearer()));
     }
 
-    ResultActions post(String path, Actor actor, Object body) throws Exception {
+    protected ResultActions post(String path, Actor actor, Object body) throws Exception {
         return send(MockMvcRequestBuilders.post(path), actor, body);
     }
 
-    ResultActions send(MockHttpServletRequestBuilder request, Actor actor, Object body)
+    protected ResultActions send(MockHttpServletRequestBuilder request, Actor actor, Object body)
             throws Exception {
         request.header("Authorization", actor.bearer());
         if (body != null) {
@@ -249,7 +249,7 @@ abstract class ManagedOutpatientApiFixture {
         return mvc.perform(request);
     }
 
-    List<Integer> race(Callable<Integer> first, Callable<Integer> second) throws Exception {
+    protected List<Integer> race(Callable<Integer> first, Callable<Integer> second) throws Exception {
         var pool = Executors.newFixedThreadPool(2);
         var start = new CyclicBarrier(2);
 
@@ -269,9 +269,15 @@ abstract class ManagedOutpatientApiFixture {
         }
     }
 
-    record Actor(UUID id, String bearer) {
+    record Actor(
+            UUID id,
+            String bearer
+    ) {
     }
 
-    record Doctor(UUID id, Actor actor) {
+    record Doctor(
+            UUID id,
+            Actor actor
+    ) {
     }
 }

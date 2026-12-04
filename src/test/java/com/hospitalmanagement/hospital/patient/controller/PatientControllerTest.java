@@ -57,7 +57,7 @@ class PatientControllerTest {
     private MockMvc mvc;
 
     @MockitoBean
-    private PatientService patients;
+    private PatientService patientService;
 
     @MockitoBean
     private PatientSearchService patientSearchService;
@@ -69,7 +69,7 @@ class PatientControllerTest {
     void returnsCreatedEnvelopeAndUsesAuthenticatedActor() throws Exception {
         UUID patientId = UUID.randomUUID();
 
-        given(patients.registerPatient(any(), eq(ACTOR.toString())))
+        given(patientService.registerPatient(any(), eq(ACTOR.toString())))
                 .willReturn(new PatientRegistrationResponse(
                         patientId,
                         "LEARN-0001",
@@ -96,7 +96,7 @@ class PatientControllerTest {
                 .andExpect(jsonPath("$.data.contactIds").isEmpty())
                 .andExpect(jsonPath("$.meta.timestamp").exists());
 
-        verify(patients).registerPatient(any(RegisterPatientRequest.class), eq(ACTOR.toString()));
+        verify(patientService).registerPatient(any(RegisterPatientRequest.class), eq(ACTOR.toString()));
     }
 
     @Test
@@ -112,7 +112,7 @@ class PatientControllerTest {
                     .andExpect(status().isForbidden());
         }
 
-        verifyNoInteractions(patients);
+        verifyNoInteractions(patientService);
     }
 
     @Test
@@ -125,9 +125,9 @@ class PatientControllerTest {
                         .content(BODY))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(patients);
+        verifyNoInteractions(patientService);
 
-        given(patients.registerPatient(any(), eq("not-a-uuid")))
+        given(patientService.registerPatient(any(), eq("not-a-uuid")))
                 .willThrow(new BusinessException(ErrorCode.INVALID_ACTOR_ID));
         mvc.perform(post(PATH)
                         .with(
@@ -139,7 +139,7 @@ class PatientControllerTest {
                         .content(BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_ACTOR_ID"));
-        verify(patients).registerPatient(any(RegisterPatientRequest.class), eq("not-a-uuid"));
+        verify(patientService).registerPatient(any(RegisterPatientRequest.class), eq("not-a-uuid"));
     }
 
     @Test
@@ -155,7 +155,7 @@ class PatientControllerTest {
                 .andExpect(jsonPath("$.error.details[0].message")
                         .value("Given name is required"));
 
-        verifyNoInteractions(patients);
+        verifyNoInteractions(patientService);
     }
 
     @Test
@@ -202,7 +202,7 @@ class PatientControllerTest {
             assertThat(event.toString())
                     .doesNotContain("private-mrn", "private-name", "private-rejected-value");
             assertThat(event.has("stack_trace")).isFalse();
-            verifyNoInteractions(patients);
+            verifyNoInteractions(patientService);
         } finally {
             encoder.stop();
             logger.detachAppender(appender);
@@ -225,7 +225,7 @@ class PatientControllerTest {
                 .andExpect(jsonPath("$.error.details[0].field").value("contacts[0].contactType"))
                 .andExpect(jsonPath("$.error.details[0].message")
                         .value("Must be one of: self, emergency, guardian"));
-        verifyNoInteractions(patients);
+        verifyNoInteractions(patientService);
     }
 
     @Test
@@ -237,12 +237,12 @@ class PatientControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.error").doesNotExist());
-        verifyNoInteractions(patients);
+        verifyNoInteractions(patientService);
     }
 
     @Test
     void returnsSafeConflictForDuplicateMrn() throws Exception {
-        given(patients.registerPatient(any(), any()))
+        given(patientService.registerPatient(any(), any()))
                 .willThrow(new BusinessException(ErrorCode.PATIENT_ALREADY_EXISTS));
 
         mvc.perform(post(PATH)

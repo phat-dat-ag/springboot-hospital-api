@@ -1,14 +1,14 @@
 package com.hospitalmanagement.hospital.security.jwt.user;
 
+import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
+import com.hospitalmanagement.hospital.encounter.clinical.repository.DiagnosisRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDocumentationRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
-import com.hospitalmanagement.hospital.encounter.clinical.DiagnosisRepository;
-import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterReadRepository;
+import com.hospitalmanagement.hospital.encounter.repository.EncounterRegistrationStore;
+import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
 import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
 import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
-import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
-import com.hospitalmanagement.hospital.encounter.repository.EncounterRegistrationStore;
 import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
 import com.hospitalmanagement.hospital.patient.dto.response.PatientDemographicsResponse;
 import com.hospitalmanagement.hospital.patient.dto.response.PatientRegistrationResponse;
@@ -17,13 +17,21 @@ import com.hospitalmanagement.hospital.patient.service.PatientDemographicsServic
 import com.hospitalmanagement.hospital.patient.service.PatientSearchService;
 import com.hospitalmanagement.hospital.patient.service.PatientService;
 
-import com.nimbusds.jose.*;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.*;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
-import com.nimbusds.jwt.*;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,10 +49,15 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -52,7 +65,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "spring.autoconfigure.exclude=" +
         "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration," +
@@ -76,13 +92,13 @@ class JwtAuthenticationTest {
     private PatientSearchService patientSearchService;
 
     @MockitoBean
-    private PatientDemographicsService demographics;
+    private PatientDemographicsService patientDemographicsService;
 
     @MockitoBean
     private EncounterStatusService encounterStatusService;
 
     @MockitoBean
-    private PatientService patients;
+    private PatientService patientService;
 
     private static final String ISSUER = "hospital-user-service";
     private static final String PATIENTS = "/api/v1/hospital/patients";
@@ -98,7 +114,7 @@ class JwtAuthenticationTest {
     private static final HttpServer SERVER = server();
 
     @Autowired
-    MockMvc mvc;
+    private MockMvc mvc;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -136,7 +152,7 @@ class JwtAuthenticationTest {
                     .andExpect(status().isForbidden());
         }
 
-        verifyNoInteractions(patients, patientSearchService, demographics);
+        verifyNoInteractions(patientService, patientSearchService, patientDemographicsService);
     }
 
     @Test
@@ -147,7 +163,7 @@ class JwtAuthenticationTest {
                     .andExpect(status().isUnauthorized());
         }
 
-        verifyNoInteractions(patients, patientSearchService, demographics);
+        verifyNoInteractions(patientService, patientSearchService, patientDemographicsService);
     }
 
     @Test
@@ -155,13 +171,13 @@ class JwtAuthenticationTest {
         String bearer = "Bearer " + token(V1, claims().subject(STAFF_SUBJECT).claim("role", 3));
         Instant timestamp = Instant.now();
 
-        given(patients.registerPatient(any(), eq(STAFF_SUBJECT)))
+        given(patientService.registerPatient(any(), eq(STAFF_SUBJECT)))
                 .willReturn(new PatientRegistrationResponse(
                         PATIENT_ID, "P01-001", "Example", null, null, null, timestamp, List.of()
                 ));
         given(patientSearchService.searchPatients(any(), eq(STAFF_SUBJECT)))
                 .willReturn(new PatientSearchResponse(List.of(), 0, 20, 0, 0));
-        given(demographics.getDemographics(PATIENT_ID, STAFF_SUBJECT))
+        given(patientDemographicsService.getDemographics(PATIENT_ID, STAFF_SUBJECT))
                 .willReturn(new PatientDemographicsResponse(
                         PATIENT_ID, "P01-001", "Example", null, null, null, timestamp
                 ));

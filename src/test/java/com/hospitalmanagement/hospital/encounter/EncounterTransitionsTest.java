@@ -43,7 +43,10 @@ class EncounterTransitionsTest {
                 );
     }
 
-    record StatusPair(EncounterStatus current, EncounterStatus target) {
+    record StatusPair(
+            EncounterStatus current,
+            EncounterStatus target
+    ) {
     }
 }
 
