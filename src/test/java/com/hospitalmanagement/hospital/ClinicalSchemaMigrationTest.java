@@ -77,7 +77,7 @@ class ClinicalSchemaMigrationTest {
                 .baselineOnMigrate(false)
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
     }
 
     @Test
@@ -192,10 +192,32 @@ class ClinicalSchemaMigrationTest {
         ); Statement statement = connection.createStatement()) {
             executeFixture(statement, "/db/outpatient_upgrade_seed.sql");
 
-            Flyway upgraded = configuration.target("19").load();
-            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(8);
-            assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
+            assertThat(configuration.target("19").load().migrate().migrationsExecuted).isEqualTo(8);
             executeFixture(statement, "/db/outpatient_upgrade_checks.sql");
+            executeFixture(statement, "/db/outpatient_finalization_race_seed.sql");
+            statement.executeUpdate("""
+                    INSERT INTO outpatient_finalizations (
+                        visit_id, closing_encounter_id, conclusion_encounter_id,
+                        finalized_by_user_id, conclusion
+                    ) SELECT visit_id, id, id, resolved_by_user_id, clinical_conclusion
+                    FROM medical_encounters WHERE encounter_number = 'FINALIZATION-RACE'
+                    """);
+            Flyway upgraded = configuration.target("20").load();
+            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
+            try (ResultSet result = statement.executeQuery("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM outpatient_finalizations WHERE conclusion = 'Race fixture'
+                          AND finalized_by_doctor_id IS NULL AND evidence IS NULL
+                    ) AND EXISTS (
+                        SELECT 1 FROM prescriptions p JOIN prescription_items i ON i.prescription_id = p.id
+                        WHERE p.prescription_number = 'UPGRADE-RX' AND p.status = 'signed'
+                          AND i.quantity = 2 AND i.medication_snapshot IS NULL
+                    ) AS historical_evidence_preserved
+                    """)) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getBoolean("historical_evidence_preserved")).isTrue();
+            }
         }
     }
 
@@ -240,13 +262,16 @@ class ClinicalSchemaMigrationTest {
             statement.executeUpdate("""
                     INSERT INTO outpatient_finalizations (
                         visit_id, closing_encounter_id, conclusion_encounter_id,
-                        finalized_by_user_id, conclusion
+                        finalized_by_user_id, finalized_by_doctor_id, request_id, review_token,
+                        conclusion, evidence
                     ) VALUES (
                         '00000000-0000-0000-0000-000000000161',
                         '00000000-0000-0000-0000-000000000162',
                         '00000000-0000-0000-0000-000000000162',
                         '00000000-0000-0000-0000-000000000163',
-                        'Race fixture'
+                        (SELECT doctor_id FROM medical_encounters
+                         WHERE id = '00000000-0000-0000-0000-000000000162'),
+                        gen_random_uuid(), repeat('a', 64), 'Independent race conclusion', '{}'::jsonb
                     )
                     """);
             return true;

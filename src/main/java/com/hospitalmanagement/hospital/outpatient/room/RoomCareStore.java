@@ -37,10 +37,24 @@ public class RoomCareStore {
             WHERE true
             """;
 
-    private final JdbcClient jdbc;
+    private static final String UNRESOLVED_WORK = """
+             AND (o.status IN ('ordered', 'in_progress') OR (
+                o.status = 'completed' AND NOT EXISTS (
+                    SELECT 1 FROM ancillary_result_revisions r WHERE r.order_id = o.id
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM lab_orders lab
+                    JOIN lab_order_items item ON item.lab_order_id = lab.id
+                    JOIN lab_results result ON result.lab_order_item_id = item.id
+                    WHERE lab.ancillary_order_id = o.id AND result.status = 'verified'
+                )
+             ))
+             ORDER BY o.id LIMIT 50
+            """;
+
+    private final JdbcClient jdbcClient;
 
     public boolean isOperator(UUID room, UUID actor, boolean lock) {
-        return jdbc.sql("""
+        return jdbcClient.sql("""
                         SELECT id FROM outpatient_room_operator_assignments
                         WHERE room_id = :room AND staff_user_id = :actor AND ended_at IS NULL
                         """ + (lock ? " FOR SHARE" : ""))
@@ -52,7 +66,7 @@ public class RoomCareStore {
     }
 
     public boolean canReadAsOperator(UUID visit, UUID actor) {
-        return jdbc.sql("""
+        return jdbcClient.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM medical_encounters e
                             JOIN outpatient_room_operator_assignments a ON a.room_id = e.room_id
@@ -67,7 +81,7 @@ public class RoomCareStore {
     }
 
     public boolean hasChartAccessState(UUID encounter) {
-        return jdbc.sql("SELECT EXISTS (" + PAID_ROOMS + """
+        return jdbcClient.sql("SELECT EXISTS (" + PAID_ROOMS + """
                         AND e.id = :id AND (
                             (e.status = 'in_progress' AND t.status = 'serving')
                             OR (e.status = 'completed' AND t.status = 'served')
@@ -81,14 +95,14 @@ public class RoomCareStore {
     public Optional<RoomState> findEncounter(UUID id, boolean lock) {
         String lockingClause = lock ? " FOR UPDATE OF e, t" : "";
 
-        return jdbc.sql(PAID_ROOMS + " AND e.id = :id" + lockingClause)
+        return jdbcClient.sql(PAID_ROOMS + " AND e.id = :id" + lockingClause)
                 .param("id", id)
                 .query((row, index) -> state(row))
                 .optional();
     }
 
     public Optional<RoomState> findTicket(UUID room, UUID id) {
-        return jdbc.sql(PAID_ROOMS + " AND r.id = :room AND t.id = :id")
+        return jdbcClient.sql(PAID_ROOMS + " AND r.id = :room AND t.id = :id")
                 .param("room", room)
                 .param("id", id)
                 .query((row, index) -> state(row))
@@ -96,14 +110,14 @@ public class RoomCareStore {
     }
 
     public List<RoomProgress> progress(UUID visit) {
-        return jdbc.sql(PAID_ROOMS + " AND e.visit_id = :visit ORDER BY r.code, r.id")
+        return jdbcClient.sql(PAID_ROOMS + " AND e.visit_id = :visit ORDER BY r.code, r.id")
                 .param("visit", visit)
                 .query((row, index) -> state(row).progress())
                 .list();
     }
 
     public List<RoomTicket> activeTickets(UUID room, LocalDate date, long after, int limit) {
-        return jdbc.sql(PAID_ROOMS + """
+        return jdbcClient.sql(PAID_ROOMS + """
                         AND r.id = :room AND c.clinic_date = :date AND t.ticket_number > :after
                         AND t.status IN ('waiting', 'missed', 'serving')
                         ORDER BY t.ticket_number LIMIT :limit
@@ -117,14 +131,14 @@ public class RoomCareStore {
     }
 
     public Optional<RoomTicket> current(UUID room) {
-        return jdbc.sql(PAID_ROOMS + " AND r.id = :room AND t.status = 'serving'")
+        return jdbcClient.sql(PAID_ROOMS + " AND r.id = :room AND t.status = 'serving'")
                 .param("room", room)
                 .query((row, index) -> ticket(row))
                 .optional();
     }
 
     public boolean isOccupied(UUID room) {
-        return jdbc.sql("""
+        return jdbcClient.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM outpatient_tickets
                             WHERE room_id = :room AND status = 'serving'
@@ -136,7 +150,7 @@ public class RoomCareStore {
     }
 
     public boolean hasOtherActiveCare(UUID visit, UUID encounter) {
-        return jdbc.sql("""
+        return jdbcClient.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM medical_encounters
                             WHERE visit_id = :visit AND id <> :encounter
@@ -150,7 +164,7 @@ public class RoomCareStore {
     }
 
     public Optional<RoomState> next(UUID room, LocalDate date) {
-        return jdbc.sql(PAID_ROOMS + """
+        return jdbcClient.sql(PAID_ROOMS + """
                         AND r.id = :room AND c.clinic_date = :date
                         AND t.status = 'waiting' AND e.status = 'scheduled'
                         ORDER BY t.ticket_number LIMIT 1
@@ -162,7 +176,7 @@ public class RoomCareStore {
     }
 
     public Optional<RoomCall> findCall(UUID id) {
-        return jdbc.sql("""
+        return jdbcClient.sql("""
                         SELECT ticket_id, actor_user_id FROM outpatient_room_calls
                         WHERE request_id = :id
                         """)
@@ -175,7 +189,7 @@ public class RoomCareStore {
     }
 
     public void recordCall(UUID requestId, UUID ticket, UUID actor) {
-        jdbc.sql("""
+        jdbcClient.sql("""
                         INSERT INTO outpatient_room_calls(request_id, ticket_id, actor_user_id)
                         VALUES (:request, :ticket, :actor)
                         """)
@@ -186,12 +200,12 @@ public class RoomCareStore {
     }
 
     public void assignDoctor(RoomState state, UUID doctor, UUID actor) {
-        jdbc.sql("UPDATE medical_encounters SET doctor_id = :doctor WHERE id = :id")
+        jdbcClient.sql("UPDATE medical_encounters SET doctor_id = :doctor WHERE id = :id")
                 .param("doctor", doctor)
                 .param("id", state.progress().encounterId())
                 .update();
 
-        jdbc.sql("""
+        jdbcClient.sql("""
                         INSERT INTO outpatient_room_doctor_events(
                             encounter_id, visit_id, room_id, previous_doctor_id,
                             doctor_id, actor_user_id
@@ -208,7 +222,7 @@ public class RoomCareStore {
     }
 
     public void recordAttendingStaff(RoomState state, UUID actor) {
-        jdbc.sql("""
+        jdbcClient.sql("""
                         INSERT INTO outpatient_room_staff_assignments(
                             encounter_id, visit_id, room_id, staff_user_id, assigned_by_user_id
                         )
@@ -223,7 +237,7 @@ public class RoomCareStore {
     }
 
     public void changeStatus(RoomState state, String target, UUID actor, String reason) {
-        OffsetDateTime occurredAt = jdbc.sql("""
+        OffsetDateTime occurredAt = jdbcClient.sql("""
                         UPDATE medical_encounters
                         SET status = :target,
                             started_at = CASE WHEN :target = 'in_progress' THEN clock_timestamp()
@@ -246,7 +260,7 @@ public class RoomCareStore {
                 .query(OffsetDateTime.class)
                 .single();
 
-        jdbc.sql("""
+        jdbcClient.sql("""
                         INSERT INTO encounter_status_histories(
                             encounter_id, from_status, to_status, actor_user_id, reason, occurred_at
                         )
@@ -262,29 +276,33 @@ public class RoomCareStore {
     }
 
     public List<UUID> unresolved(UUID encounter, boolean requiredOnly) {
-        return jdbc.sql("""
+        return jdbcClient.sql("""
                         SELECT o.id FROM ancillary_orders o
                         WHERE ordering_encounter_id = :encounter AND (NOT :required OR is_required)
-                          AND (o.status IN ('ordered', 'in_progress') OR (
-                            o.status = 'completed' AND NOT EXISTS (
-                                SELECT 1 FROM ancillary_result_revisions r WHERE r.order_id = o.id
-                            ) AND NOT EXISTS (
-                                SELECT 1 FROM lab_orders lab
-                                JOIN lab_order_items item ON item.lab_order_id = lab.id
-                                JOIN lab_results result ON result.lab_order_item_id = item.id
-                                WHERE lab.ancillary_order_id = o.id AND result.status = 'verified'
-                            )
-                          ))
-                        ORDER BY o.id LIMIT 50
-                        """)
+                        """ + UNRESOLVED_WORK)
                 .param("encounter", encounter)
                 .param("required", requiredOnly)
                 .query(UUID.class)
                 .list();
     }
 
+    public List<UUID> unresolvedRequiredForVisit(UUID visit) {
+        return jdbcClient.sql("""
+                        SELECT o.id FROM ancillary_orders o WHERE o.visit_id = :visit AND o.is_required
+                        """ + UNRESOLVED_WORK)
+                .param("visit", visit).query(UUID.class).list();
+    }
+
     public Optional<RoomProgress> findPaidRoomProgress(UUID encounter, boolean lock) {
         return findEncounter(encounter, lock).map(RoomState::progress);
+    }
+
+    public List<UUID> prescriptionDrafts(UUID encounter) {
+        return jdbcClient.sql("""
+                        SELECT id FROM prescriptions WHERE encounter_id = :encounter
+                          AND status = 'draft' ORDER BY id LIMIT 50
+                        """)
+                .param("encounter", encounter).query(UUID.class).list();
     }
 
     private static RoomTicket ticket(ResultSet row) throws SQLException {

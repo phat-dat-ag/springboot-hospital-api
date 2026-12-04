@@ -229,6 +229,25 @@ class OpenApiDocumentationTest {
     }
 
     @Test
+    void phaseFourDocumentsPrescriptionAndFinalizationCommands() throws Exception {
+        String outpatient = "$.paths['/api/v1/hospital/outpatient";
+        String sign = outpatient + "/room-encounters/{encounterId}/prescriptions/{prescriptionId}"
+                + "/signature'].post";
+        String finalize = outpatient + "/visits/{visitId}/finalization'].post";
+        String catalog = outpatient + "/ancillary/catalog'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(sign + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(sign + ".requestBody.required").value(true))
+                .andExpect(jsonPath(sign + ".responses['409'].content['application/json']").exists())
+                .andExpect(jsonPath(finalize + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(finalize + ".responses['200']").exists())
+                .andExpect(jsonPath(finalize + ".responses['201'].content").exists())
+                .andExpect(jsonPath(catalog + ".operationId").value("catalog"));
+    }
+
+    @Test
     void missingManagedPaymentKeyUsesTheDocumentedGenericError() throws Exception {
         mockMvc.perform(post("/api/v1/hospital/outpatient/visits/{visitId}/examination-payment",
                         "10000000-0000-4000-8000-000000000001")

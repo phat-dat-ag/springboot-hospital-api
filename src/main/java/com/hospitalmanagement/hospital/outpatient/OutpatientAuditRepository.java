@@ -9,7 +9,7 @@ import java.util.UUID;
 @Repository
 @RequiredArgsConstructor
 public class OutpatientAuditRepository {
-    private final JdbcClient jdbc;
+    private final JdbcClient jdbcClient;
 
     public void recordCreation(UUID actor, UUID patient, String entityType, UUID entityId, String reason) {
         audit(actor, patient, entityType, entityId, reason, "create");
@@ -17,6 +17,27 @@ public class OutpatientAuditRepository {
 
     public void recordUpdate(UUID actor, UUID patient, String entityType, UUID entityId, String reason) {
         audit(actor, patient, entityType, entityId, reason, "update");
+    }
+
+    public void recordSignature(
+            UUID actor, UUID patient, String entityType, UUID entityId, String reason
+    ) {
+        audit(actor, patient, entityType, entityId, reason, "sign");
+    }
+
+    public void recordRead(UUID actor, UUID patient, String entityType, UUID entityId, String purpose) {
+        jdbcClient.sql("""
+                        INSERT INTO medical_record_access_logs (
+                            patient_id, actor_user_id, actor_type, operation, entity_type,
+                            entity_id, purpose_code, outcome
+                        ) VALUES (:patient, :actor, 'user', 'view', :entity, :id, :purpose, 'allowed')
+                        """)
+                .param("patient", patient)
+                .param("actor", actor)
+                .param("entity", entityType)
+                .param("id", entityId)
+                .param("purpose", purpose)
+                .update();
     }
 
     private void audit(
@@ -27,7 +48,7 @@ public class OutpatientAuditRepository {
             String reason,
             String operation
     ) {
-        jdbc.sql("""
+        jdbcClient.sql("""
                         INSERT INTO clinical_audit_logs (
                             patient_id, actor_user_id, actor_type, operation, entity_type,
                             entity_id, reason_code

@@ -25,7 +25,7 @@ and [development guide](DEVELOPMENT.md).
    The patient can attend the registered rooms in any order. Room STAFF call
    and check in the patient, assign an eligible physician, and can record a
    patient-requested skip.
-5. The assigned physician starts, charts and completes each room. Room staff
+5. The assigned physician starts and charts in each room. Room staff
    can recover a missed ticket at its original queue and number. The
    [room care guide](API11-MANAGED-ROOM-CARE.md) covers both workflows.
 6. When the physician orders ancillary work for a started room, the cashier
@@ -33,6 +33,13 @@ and [development guide](DEVELOPMENT.md).
    ancillary staff perform the work, enter a result and have a distinct
    verifier publish it. Required results gate completion of the ordering room.
    See the [ancillary workflow](API12-MANAGED-ANCILLARY-SERVICES.md).
+7. If the room needs a prescription, the assigned physician drafts and signs
+   it while care is in progress. Drafts must be signed or discarded before
+   the room completes or is skipped.
+8. Complete or validly skip each room. Once all rooms resolve, the physician
+   assigned to the last resolved room reviews and signs the distinct overall
+   conclusion. Managed one-room visits use the same routes. See the
+   [Phase 4 guide](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md).
 
 The [Phase 1 API guide](API10-MANAGED-OUTPATIENT-INTAKE.md) has exact routes,
 roles, statuses, errors and a synthetic request sequence.
@@ -79,10 +86,10 @@ Use an isolated environment. Start with current STAFF and DOCTOR accounts, a loc
 
 | Legacy surface | Managed counterpart and retirement condition |
 | --- | --- |
-| `POST /api/v1/hospital/encounters` | Register a managed visit from a reception ticket, select one or more rooms, and pay through the intake API. Keep legacy registration and replay until managed finalization and history are verified end to end. |
+| `POST /api/v1/hospital/encounters` | Managed paid intake now progresses through room care, finalization, and a signed visit detail for one or several rooms. It still requires the reception and payment workflow and uses a different replay identifier. Legacy callers retain encounter registration and replay. |
 | `GET /api/v1/hospital/encounters` and `GET /api/v1/hospital/encounters/assigned` | Room-specific queues, the current ticket, and visit progress cover Phase 2. Verify a replacement for the legacy cross-room assigned worklist before retiring it. |
 | `GET /api/v1/hospital/encounters/{id}` and `PATCH /api/v1/hospital/encounters/{id}/status` | Visit progress and room arrival, start, completion and skip cover managed care. Compatibility encounter detail and transitions stay available to existing callers. |
-| `GET /api/v1/hospital/patients/{id}/encounters` and `GET /api/v1/hospital/encounters/{id}/status-history` | Preserve legacy history. Verify managed visit finalization, encounter history exposure and access rules before any retirement decision. |
+| `GET /api/v1/hospital/patients/{id}/encounters` and `GET /api/v1/hospital/encounters/{id}/status-history` | The signed managed detail is available at `GET /api/v1/hospital/outpatient/visits/{visitId}/finalization`. It is signer-scoped and indexed by visit, so it does not replace the patient-wide legacy list or encounter timeline. |
 | `GET /api/v1/hospital/doctors`, patient APIs, vitals, notes, diagnoses and conclusion | Shared catalog, identity and chart capabilities continue to support current callers. |
 
 External callers of compatibility registration and queue or history contracts

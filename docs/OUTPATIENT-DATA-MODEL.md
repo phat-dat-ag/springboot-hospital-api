@@ -4,8 +4,8 @@ The Hospital PostgreSQL database owns visits, rooms, financial records, and clin
 
 | Baseline coverage | Repository evidence |
 | --- | --- |
-| Active HTTP and persistence | Patients and contacts, doctor profiles and specialties, compatibility encounter registration and clinical history, managed reception queues and room intake, effective examination rates, upfront examination payment and room ticket issuance. |
-| SQL foundation with limited or no HTTP workflow | Allergies, patient medical history, diagnosis revisions, follow-up plans, laboratory, medications and prescriptions, attachments, and their history or metadata. V12–V16 reuse their identifiers and protection where relevant. |
+| Active HTTP and persistence | Patients, compatibility encounters, managed intake, room care, ancillary services, medication lookup, room prescriptions, and clinical visit finalization and history. |
+| SQL foundation with limited or no HTTP workflow | Allergies, patient medical history, some clinical revisions and follow-up plans, inventory and pharmacy sales, money settlement, and attachment metadata. |
 | Similar routes with different responsibilities | Reception queue, assigned queue, encounter details, and patient visit history have distinct audiences, filters, and response fields. The two technical proxies have diagnostic contracts. Existing routes are retained. |
 | Historical documentation | Earlier roadmaps describe a technical authentication echo already absent from the checked-out controllers. They also describe planned clinic and billing workflows. Use the current API index and this model for implementation and compatibility. |
 
@@ -46,7 +46,7 @@ erDiagram
 | Visit and rooms | `outpatient_visits` owns patient, category, registration date, and registrar. Each `medical_encounters` row owns one room registration, assigned doctor, clinical state, and resolution. Composite keys protect patient, category, rate snapshot and room identity. A managed visit may exist briefly without rooms during registration. Its open or finalized state follows the presence of its unique `outpatient_finalizations` row. |
 | Rates | Half-open effective date ranges are independently nonoverlapping for BHYT and service. An open rate can be closed without invalidating existing applications. Each room points to the rate and immutable applied amount. Five rooms at a synthetic VND 50,000 rate yield a VND 250,000 upfront examination payment. |
 | Queues | The key is clinic date and either a reception lane or a room. `issue_outpatient_ticket` allocates a number transactionally, starting at 1 for each new scope. Reuse the original UUID and request scope on retry. Tickets move from waiting to serving or missed. A missed ticket stays active and can be called directly into serving. Served and cancelled tickets leave the active queue. The trigger keeps each transition with actor, instant, visit link, and optional reason. Room issuance requires the examination payment to have been recorded. |
-| Clinical work | Vitals, notes, diagnosis records, conclusions, follow-up and encounter history keep their original `encounter_id`. Findings are room-level for managed encounters. Visit-level final conclusion records its source encounter separately from the closing encounter. The closing encounter must be the last resolved room, recorded by the same actor. All rooms must be completed or skipped and all required ancillary work must be completed or cancelled. A skip records actor, time, and patient-request reason. |
+| Clinical work | Vitals, notes, diagnoses, room conclusions and encounter history retain their own `encounter_id`. The last resolved room is identified by `resolution_revision`, which is captured under the visit lock. Its assigned physician signs a separate overall conclusion and immutable evidence. A staff-recorded skip keeps its own actor, reason, and time. |
 | Ancillary | `ancillary_services` classifies work including lab and imaging. `ancillary_orders` owns ordering room, doctor, performer, and work state. The same-visit coverage join links each order to a cashier decision independently of any payment. Ordered work cannot enter progress or complete without coverage. Verified generic results are immutable revisions and may reference existing same-visit attachment metadata. Existing lab orders, items and verified components can link to the managed order. Explicit cancellation and correction reasons preserve provenance. |
 | Finance | `outpatient_charges` posts one active charge per source, with patient-pay and BHYT-covered amounts. A valid skip has zero basic examination charge. `outpatient_money_movements` records payment, deposits, top-ups, collections, refunds and matching reversals. Examination payments are separate from deposits. Authorization against an existing balance or zero patient due does not create a money movement. Posted rows are immutable. The settlement reconciles total active charges and previous money against the exact collection, refund or zero balance. |
 | Pharmacy | A room prescription retains its physician, item quantities, signature, signed content and replacement lineage. A sale is separately keyed to the prescription and a completed visit settlement. Each sale line references the exact prescribed quantity. Posting requires every item and exact payment at the stored unit prices. Posted sales and their lines are immutable. |
@@ -65,6 +65,7 @@ Amounts are whole VND in `bigint` columns. Aggregations use exact PostgreSQL num
 | V17 | Audit reception calls and the serving ticket's link to a visit. Allow repricing only while the scheduled room is unpaid and preserve the final rate and pricing date. Add cashier assignments, payment method and reviewed quote evidence, and immutable room allocations. |
 | V18 | Add revocable physical-room operator grants, physician assignment events, and room call replay records. Enforce one serving ticket per physical room. Existing ticket and encounter identifiers are preserved. |
 | V19 | Add tariff snapshots, order replay keys, approved patient-pay amounts, active service grants, performed work, and result drafts. Bind posted ancillary charges to the performed order and its approved price split. Preserve older rows and verified revisions. |
+| V20 | Add managed prescription request provenance, draft revisions, item medication snapshots, and immutable finalization request and reviewed evidence. Permit editing only unsigned draft items. The responsible physician signs the distinct overall conclusion, independently of the room resolver. |
 
 ## Phase 1 transactional guarantees
 
@@ -141,6 +142,27 @@ until performance and as performed cost thereafter. Cancellation before
 performance releases that commitment while keeping the receipt and approval.
 Drafts use `ancillary_result_drafts`; verification or correction appends an
 immutable `ancillary_result_revisions` row and links its clinical audit event.
+
+## Phase 4 finalization and Phase 5 handoff
+
+`outpatient_finalizations.visit_id` is the clinical finalization identity. The
+row identifies the responsible encounter, signing physician profile, User
+actor and signature time. `evidence` preserves the reviewed room outcomes,
+signed prescriptions and verified result revisions. The current room status,
+skip reason and resolver remain on `medical_encounters`. V20 leaves historical
+finalizations and legacy prescriptions intact, with new provenance absent
+when it was never recorded.
+
+Settlement takes the finalized visit lock before reading financial inputs. Use
+`outpatient_examination_payment_items` for original room allocations and
+`medical_encounters.status` to exclude validly skipped rooms from basic fees.
+Use `ancillary_authorization_orders` for approved patient-pay amounts and
+coverage references. Match performed work via `ancillary_orders` and its
+source-linked `outpatient_charges`. Use `outpatient_money_movements` and its
+active view for the original examination payment, deposits, and top-ups.
+Phase 4 writes no charge, movement, settlement, or refund. Phase 6 can use
+current signed prescription headers and their `prescription_items.id` and
+`quantity` with the existing pharmacy sale constraints.
 
 ## Backend handoff
 

@@ -113,6 +113,24 @@ BEGIN
     INSERT INTO ancillary_result_revisions(order_id, component_code, revision,
         reported_by_user_id, verified_by_user_id, observed_at, verified_at, text_value)
     VALUES (order_id, 'report', 1, actor, actor, now(), now(), 'Synthetic verified report');
+    INSERT INTO prescriptions(encounter_id, prescription_number, prescribing_doctor_id, creation_digest)
+    VALUES (encounters[1], 'FOUNDATION-RX', doctor, repeat('a', 64)) RETURNING id INTO prescription;
+    INSERT INTO medication_categories(code, name)
+    VALUES ('FOUNDATION-MED', 'Synthetic') RETURNING id INTO medication_category;
+    INSERT INTO medications(category_id, code, generic_name, dosage_form, strength)
+    VALUES (medication_category, 'FOUNDATION-MED', 'Synthetic', 'tablet', '1 unit')
+    RETURNING id INTO medication;
+    INSERT INTO prescription_items(prescription_id, medication_id, item_number, dosage,
+        administration_route, frequency, quantity, quantity_unit, medication_snapshot)
+    VALUES (prescription, medication, 1, 'Synthetic', 'oral', 'daily', 2, 'tablet', jsonb_build_object('id', medication, 'genericName', 'Synthetic'))
+    RETURNING id INTO first_item;
+    INSERT INTO prescription_items(prescription_id, medication_id, item_number, dosage,
+        administration_route, frequency, quantity, quantity_unit, medication_snapshot)
+    VALUES (prescription, medication, 2, 'Synthetic', 'oral', 'daily', 3, 'tablet', jsonb_build_object('id', medication, 'genericName', 'Synthetic'))
+    RETURNING id INTO second_item;
+    UPDATE prescriptions SET status = 'signed', signed_at = now(), signed_by_user_id = actor
+    WHERE id = prescription;
+
     UPDATE medical_encounters SET status = 'completed', ended_at = now(), resolved_at = now(),
         resolved_by_user_id = actor, clinical_conclusion = 'Synthetic conclusion'
     WHERE id = ANY(encounters[1:4]);
@@ -122,12 +140,15 @@ BEGIN
     WHERE id = encounters[5];
     PERFORM pg_temp.expect_failure(format(
         'INSERT INTO outpatient_finalizations(visit_id, closing_encounter_id, conclusion_encounter_id,
-             finalized_by_user_id, conclusion) VALUES (%L, %L, %L, %L, ''Synthetic conclusion'')',
-        visit, encounters[5], encounters[1], actor), '23514');
+             finalized_by_user_id, finalized_by_doctor_id, request_id, review_token,
+             conclusion, evidence) VALUES (%L, %L, %L, %L, %L, gen_random_uuid(),
+             repeat(''a'', 64), ''Synthetic overall conclusion'', ''{}''::jsonb)',
+        visit, encounters[5], encounters[5], actor, doctor), '23514');
     UPDATE ancillary_orders SET status = 'completed', resolved_at = now() WHERE id = order_id;
     INSERT INTO outpatient_finalizations(visit_id, closing_encounter_id, conclusion_encounter_id,
-        finalized_by_user_id, conclusion)
-    VALUES (visit, encounters[5], encounters[1], actor, 'Synthetic conclusion');
+        finalized_by_user_id, finalized_by_doctor_id, request_id, review_token, conclusion, evidence)
+    VALUES (visit, encounters[5], encounters[5], actor, doctor, gen_random_uuid(), repeat('a', 64),
+        'Synthetic overall conclusion', '{}'::jsonb);
 
     INSERT INTO outpatient_charges(visit_id, examination_encounter_id, patient_pay_vnd,
         bhyt_covered_vnd, actor_user_id, request_key)
@@ -141,23 +162,6 @@ BEGIN
         bhyt_covered_vnd, actor_user_id, request_key)
     VALUES (visit, order_id, 0, 30000, actor, 'ancillary');
 
-    INSERT INTO prescriptions(encounter_id, prescription_number, prescribing_doctor_id)
-    VALUES (encounters[1], 'FOUNDATION-RX', doctor) RETURNING id INTO prescription;
-    INSERT INTO medication_categories(code, name)
-    VALUES ('FOUNDATION-MED', 'Synthetic') RETURNING id INTO medication_category;
-    INSERT INTO medications(category_id, code, generic_name, dosage_form, strength)
-    VALUES (medication_category, 'FOUNDATION-MED', 'Synthetic', 'tablet', '1 unit')
-    RETURNING id INTO medication;
-    INSERT INTO prescription_items(prescription_id, medication_id, item_number, dosage,
-        administration_route, frequency, quantity, quantity_unit)
-    VALUES (prescription, medication, 1, 'Synthetic', 'oral', 'daily', 2, 'tablet')
-    RETURNING id INTO first_item;
-    INSERT INTO prescription_items(prescription_id, medication_id, item_number, dosage,
-        administration_route, frequency, quantity, quantity_unit)
-    VALUES (prescription, medication, 2, 'Synthetic', 'oral', 'daily', 3, 'tablet')
-    RETURNING id INTO second_item;
-    UPDATE prescriptions SET status = 'signed', signed_at = now(), signed_by_user_id = actor
-    WHERE id = prescription;
     PERFORM pg_temp.expect_failure(format(
         'INSERT INTO pharmacy_sales(prescription_id, encounter_id, visit_id, actor_user_id, request_key)
          VALUES (%L, %L, %L, %L, ''sale'')', prescription, encounters[1], visit, actor), '23503');

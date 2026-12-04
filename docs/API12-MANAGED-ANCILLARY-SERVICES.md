@@ -187,7 +187,8 @@ steps for X-ray, using its service ID and new keys. Finance now shows VND
 60,000 available. Review a fresh revision and use `receivedVnd: 30000` for
 the X-ray authorization. Enter the text draft above. After verification and
 chart completion, complete that room. This ends the current managed room
-workflow. Visit-wide finalization and settlement remain later phases.
+workflow. Continue with [visit finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#visit-finalization-and-history).
+Settlement remains a later phase.
 
 On a separate paid `BHYT` visit, start a room, order the service, read a fresh
 cashier revision, and use the confirmed-zero `coverage` example above with a

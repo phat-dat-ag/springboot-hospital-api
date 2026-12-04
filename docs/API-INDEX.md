@@ -64,12 +64,14 @@ first. There is no general promise that a timed-out POST can be sent with a new 
 | 1. Issue and call a reception ticket. Search for the patient or register a chart. | [Managed intake](API10-MANAGED-OUTPATIENT-INTAKE.md#synthetic-http-sequence), [patient search](API2-PATIENT-SEARCH.md), [registration](API1-PATIENT-REGISTRATION.md), [demographics](API4-PATIENT-DEMOGRAPHICS.md) |
 | 2. Select rooms, review the quote, confirm payment and read room tickets. | [Managed intake](API10-MANAGED-OUTPATIENT-INTAKE.md#review-and-confirmation) |
 | 3. Recover missed tickets as needed. Call a room ticket, assign an eligible doctor, check the patient in and start the examination. | [Room care](API11-MANAGED-ROOM-CARE.md#synthetic-checkout), [doctor selection](API5-OUTPATIENT-REGISTRATION.md#get-apiv1hospitaldoctors) |
-| 4. Chart in the selected room encounter. If ordered, authorize, perform and verify ancillary services. | [Charting](API7-CLINICAL-DOCUMENTATION.md), [diagnosis and conclusion](API8-ENCOUNTER-DIAGNOSES.md), [ancillary workflow](API12-MANAGED-ANCILLARY-SERVICES.md#synthetic-two-room-example) |
+| 4. Chart in the selected room. Sign any room prescriptions and verify required ancillary results. | [Charting](API7-CLINICAL-DOCUMENTATION.md), [diagnosis and conclusion](API8-ENCOUNTER-DIAGNOSES.md), [prescriptions](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#room-prescriptions), [ancillary workflow](API12-MANAGED-ANCILLARY-SERVICES.md#synthetic-two-room-example) |
 | 5. Complete or record a patient-requested skip for each room. | [Room outcomes](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes) |
+| 6. Review the signed prescriptions, room outcomes and verified results. Have the responsible physician sign and read the overall conclusion. | [Room prescriptions and visit finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md) |
 
-Managed visits use this workflow for one or several rooms. Completion closes
-one room at a time. Visit-wide clinical finalization, prescriptions, final
-settlement, refunds and pharmacy sales are planned for later phases. See the
+Managed visits use this workflow for one or several rooms. Prescribe while the
+room is in progress, and resolve drafts before closing it. Completion closes
+one room at a time. Final settlement, refunds and pharmacy sales are planned
+for later phases. See the
 [workflow overview](OUTPATIENT-WORKFLOW.md) for transitions and dependencies.
 
 ## Legacy one-room compatibility
@@ -102,7 +104,7 @@ body and uses the configured route security rules.
 
 ## Generated OpenAPI response notes
 
-The generated inventory has **53 paths and 62 operations**. It covers 37
+The generated inventory has **61 paths and 73 operations**. It covers 48
 managed workflow operations, 16 shared patient and clinical operations, seven
 legacy operations and two technical adapters. Use the feature guides alongside
 the generated schemas when interpreting response lists.

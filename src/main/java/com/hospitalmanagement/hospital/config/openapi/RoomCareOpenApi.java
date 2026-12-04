@@ -51,8 +51,8 @@ final class RoomCareOpenApi {
                 response(200, "OK"),
                 BAD_REQUEST,
                 response(404, "Paid room encounter outside the assignment"),
-                response(409, "Room state, missing chart evidence or unresolved required "
-                        + "ancillary work"),
+                response(409, "Room state, missing chart evidence, draft prescriptions, "
+                        + "or unresolved required ancillary work"),
                 DOCTOR_LOOKUP_LIMIT
         );
 
@@ -74,7 +74,7 @@ final class RoomCareOpenApi {
                 response(200, "OK"),
                 BAD_REQUEST,
                 response(404, "Paid room encounter not found"),
-                response(409, "Invalid room state or unresolved ancillary work")
+                response(409, "Invalid room state, draft prescriptions, or unresolved ancillary work")
         );
 
         api.describe(

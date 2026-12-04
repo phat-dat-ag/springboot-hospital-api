@@ -37,3 +37,27 @@ INSERT INTO encounter_registration_keys(actor_user_id, idempotency_key, request_
 SELECT doctor.external_user_id, 'upgrade-replay', decode(repeat('42', 32), 'hex'), encounter.id
 FROM encounter CROSS JOIN doctor;
 
+DO $$
+DECLARE
+    encounter uuid;
+    doctor uuid;
+    category uuid;
+    medication uuid;
+    prescription uuid;
+BEGIN
+    SELECT id, doctor_id INTO encounter, doctor FROM medical_encounters
+    WHERE encounter_number = 'UPGRADE-001';
+    INSERT INTO medication_categories(code, name) VALUES ('UPGRADE-RX', 'Synthetic')
+    RETURNING id INTO category;
+    INSERT INTO medications(category_id, code, generic_name, dosage_form, strength)
+    VALUES (category, 'UPGRADE-RX', 'Synthetic', 'Demo form', 'Demo strength')
+    RETURNING id INTO medication;
+    INSERT INTO prescriptions(prescription_number, encounter_id, prescribing_doctor_id)
+    VALUES ('UPGRADE-RX', encounter, doctor) RETURNING id INTO prescription;
+    INSERT INTO prescription_items(prescription_id, medication_id, item_number, dosage,
+        administration_route, frequency, quantity, quantity_unit)
+    VALUES (prescription, medication, 1, 'Synthetic', 'Demo route', 'Demo frequency', 2, 'demo units');
+    UPDATE prescriptions SET status = 'signed', signed_at = clock_timestamp() WHERE id = prescription;
+END;
+$$;
+

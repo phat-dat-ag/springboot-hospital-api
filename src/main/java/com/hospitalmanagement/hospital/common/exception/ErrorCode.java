@@ -65,6 +65,12 @@ public enum ErrorCode {
     ENCOUNTER_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST, "Schedule is outside the supported clinic dates"),
 
     OUTPATIENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, "Outpatient action is not authorized"),
+    PRESCRIPTION_CONFLICT(HttpStatus.CONFLICT, "Prescription status or revision has changed"),
+    PRESCRIPTION_EMPTY(HttpStatus.CONFLICT, "Add prescription items before signing"),
+    PRESCRIPTION_DRAFT_PENDING(HttpStatus.CONFLICT, "Sign or discard the room's drafts first"),
+    OUTPATIENT_FINALIZATION_BLOCKED(HttpStatus.CONFLICT, "Resolve visit review blockers first"),
+    OUTPATIENT_REVIEW_STALE(HttpStatus.CONFLICT, "Review the current visit evidence before signing"),
+    OUTPATIENT_FINALIZATION_CONFLICT(HttpStatus.CONFLICT, "The visit already has a finalization"),
     ANCILLARY_SERVICE_UNAVAILABLE(HttpStatus.NOT_FOUND, "Active priced service not found"),
     ANCILLARY_ORDER_STATE(HttpStatus.CONFLICT, "Ancillary order state has changed; refresh the work"),
     ANCILLARY_STALE_DECISION(HttpStatus.CONFLICT, "Refresh the visit balance and review the orders"),
