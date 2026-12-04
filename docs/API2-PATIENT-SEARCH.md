@@ -1,8 +1,8 @@
 # Patient search
 
-Implemented endpoint: `GET /api/v1/hospital/patients`. This completes the search
-feature in [the learning plan](API-LEARNING-PLAN.md), using the existing schema
-from [DATABASE.md](DATABASE.md). Encounter status changes remain planned.
+`GET /api/v1/hospital/patients` searches active charts. Use the result's patient
+UUID in [managed intake](API10-MANAGED-OUTPATIENT-INTAKE.md) or [legacy encounter
+registration](API5-OUTPATIENT-REGISTRATION.md).
 
 ## Contract
 
@@ -43,23 +43,27 @@ Multiple contacts do not duplicate rows because the search does not join contact
 
 ## Response
 
-HTTP 200 uses APIResponse with APIMeta and this stable `data` shape:
+HTTP 200 uses the Hospital envelope:
 
 ```json
 {
-  "items": [
-    {
-      "id": "11111111-1111-4111-8111-111111111111",
-      "medicalRecordNumber": "LEARN-0001",
-      "givenName": "An",
-      "familyName": "Example",
-      "dateOfBirth": "1995-06-15"
-    }
-  ],
-  "page": 0,
-  "size": 20,
-  "totalElements": 1,
-  "totalPages": 1
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "medicalRecordNumber": "LEARN-0001",
+        "givenName": "An",
+        "familyName": "Example",
+        "dateOfBirth": "1995-06-15"
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "totalElements": 1,
+    "totalPages": 1
+  },
+  "meta": { "timestamp": "2026-12-04T04:00:00Z" }
 }
 ```
 

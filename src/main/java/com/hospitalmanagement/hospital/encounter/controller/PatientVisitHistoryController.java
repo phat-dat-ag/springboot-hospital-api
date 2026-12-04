@@ -6,8 +6,6 @@ import com.hospitalmanagement.hospital.config.OpenApiConfig;
 import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
 import com.hospitalmanagement.hospital.encounter.service.EncounterReadService.PatientHistory;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +28,6 @@ public class PatientVisitHistoryController extends BaseController {
     private final EncounterReadService encounterReadService;
 
     @GetMapping
-    @Operation(summary = "List the verified doctor's completed visits with this patient")
-    @ApiResponse(responseCode = "404", description = "No patient chart in the caller's scope")
     public ResponseEntity<@NonNull APIResponse<PatientHistory>> visits(
             @PathVariable UUID id,
             @RequestParam(required = false) String cursor,

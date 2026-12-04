@@ -1,9 +1,12 @@
 package com.hospitalmanagement.hospital.config;
 
+import com.hospitalmanagement.hospital.config.openapi.HospitalOpenApiDocumentation;
+
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -23,5 +26,10 @@ public class OpenApiConfig {
                         .title("Hospital Management API")
                         .version("v1")
                 );
+    }
+
+    @Bean
+    public OpenApiCustomizer hospitalOperationDocumentation() {
+        return HospitalOpenApiDocumentation::customize;
     }
 }

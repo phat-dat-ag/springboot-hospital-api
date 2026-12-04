@@ -20,9 +20,9 @@ body responses use the Hospital envelope and `Cache-Control: no-store`.
 | `POST /rooms/{roomId}/tickets/{ticketId}/miss` | Assigned room STAFF | Send the serving ticket's `expectedChangedAt`. Returns 200 with the missed ticket. |
 | `POST /rooms/{roomId}/tickets/{ticketId}/recover` | Assigned room STAFF | Send the missed ticket's `expectedChangedAt`. Returns 200 with the original ticket in serving state. |
 
-Room lists take optional `date=YYYY-MM-DD` in the configured clinic calendar,
-`after` as the previous `nextCursor`, and `size` from 1 through 100 (default
-20). Calls select the lowest numbered eligible waiting ticket for the current
+Room lists take optional `date=YYYY-MM-DD` in the configured clinic calendar
+(default today), `after` as the previous `nextCursor` (default `0`), and `size`
+from 1 through 100 (default 20). Calls select the lowest numbered eligible waiting ticket for the current
 clinic date. Reception priority does not change room queue ordering. Room
 ticket access requires the original paid room allocation and active examination
 payment. Queue responses carry operational identifiers and omit patient
@@ -35,6 +35,26 @@ ticket when the room is vacant. It takes precedence over the ordinary queue
 without allocating a new number. Staff should recover the identified patient
 before asking for the next waiting ticket. Recovery never interrupts an active
 service. Get the new `changedAt` before attempting another transition.
+
+For example, if an assigned operator recovers room ticket 7, the 200 response
+can look like this. Use `encounterId` for room assignment and clinical work.
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "30000000-0000-4000-8000-000000000001",
+    "visitId": "30000000-0000-4000-8000-000000000002",
+    "encounterId": "30000000-0000-4000-8000-000000000003",
+    "roomId": "30000000-0000-4000-8000-000000000004",
+    "clinicDate": "2026-12-04",
+    "number": 7,
+    "status": "serving",
+    "changedAt": "2026-12-04T04:10:00Z"
+  },
+  "meta": { "timestamp": "2026-12-04T04:10:00Z" }
+}
+```
 
 At reception, the original claimant can mark a called ticket missed before
 registration and recover it when their desk is available. Other staff receive
@@ -124,8 +144,10 @@ eligible DOCTOR account.
 
 1. STAFF calls `POST /api/v1/hospital/outpatient/rooms/{roomId}/calls` with
    `{"requestId":"40000000-0000-4000-8000-000000000001"}`. Use the returned ticket
-   and encounter UUIDs. In an absence, send the ticket timestamp to `/miss`
-   and then the missed timestamp to `/recover` when the patient returns.
+   and encounter UUIDs. In an absence, send `{"expectedChangedAt":"<data.changedAt>"}`
+   to `POST /api/v1/hospital/outpatient/rooms/{roomId}/tickets/{ticketId}/miss`.
+   When the patient returns, post to the same ticket's `/recover` with the
+   new `data.changedAt` from the miss response.
 2. STAFF retrieves `GET /api/v1/hospital/outpatient/visits/{visitId}/progress`,
    assigns the physician with `PUT
    /api/v1/hospital/outpatient/room-encounters/{encounterId}/physician` and sends
@@ -139,7 +161,8 @@ eligible DOCTOR account.
 5. The physician posts `{"diagnosisCodeId":"<synthetic-active-id>","primary":true}`
    to the same encounter's `/diagnoses` and puts
    `{"conclusion":"Synthetic room concluded."}` to its `/conclusion`.
-6. The physician posts
+6. If ancillary work is needed, continue to the [ancillary example](API12-MANAGED-ANCILLARY-SERVICES.md#synthetic-two-room-example)
+   while the room is in progress. Complete after all required results are verified. Otherwise, the physician posts
    `/api/v1/hospital/outpatient/room-encounters/{encounterId}/completion`.
    Its room is completed and its ticket served. The other paid room tickets
    retain their prior states.
@@ -151,3 +174,4 @@ eligible DOCTOR account.
 | 404 | Unknown or mismatched ticket scope, missing paid room, or chart outside the current assignment. |
 | 409 | `OUTPATIENT_ROOM_BUSY`, `OUTPATIENT_RECEPTION_BUSY`, `OUTPATIENT_TICKET_STATE`, `OUTPATIENT_ROOM_STATE`, `OUTPATIENT_REQUEST_CONFLICT`, stale draft, or missing completion evidence. |
 | 500 | A required audit or persistence operation failed. The associated write rolls back. |
+| 503 | `DOCTOR_ACCOUNT_UNAVAILABLE` when Hospital's doctor lookup permits are exhausted. |

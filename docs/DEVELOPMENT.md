@@ -25,6 +25,32 @@ After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientReg
 
 The regular suite includes controller and service tests, local User HTTP fixtures, and local JWKS JWT fixtures. The gated suites create test records, and some install test failure triggers. Use the database names enforced by the tests. Earlier results in the feature guides are historical. The Phase 0 checks are described in the outpatient data model.
 
+### Verify generated API documentation
+
+After starting Hospital with disposable dependencies, fetch the current
+contract and confirm Swagger UI is available. Adjust the origin for the host
+port selected in Compose.
+
+```powershell
+$hospitalOrigin = 'http://127.0.0.1:8081'
+$spec = Invoke-RestMethod "$hospitalOrigin/v3/api-docs"
+($spec.paths.PSObject.Properties).Count
+Invoke-WebRequest "$hospitalOrigin/swagger-ui/index.html" -UseBasicParsing
+```
+
+Compare each method and path, operation ID, bearer requirement, parameters,
+success status, and referenced schema with the corresponding controller and
+service. Check documented failure conditions against `ErrorCode` and the
+exception handler. When an isolated server is unavailable, generate OpenAPI
+through the existing MockMvc suite using the Maven wrapper:
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=OpenApiDocumentationTest' '-Dhospital.openapi.snapshot=target/hospital-openapi.json' test
+```
+
+See the [response notes](API-INDEX.md#generated-openapi-response-notes)
+and the [maintenance checklist](java-code-style.md#http-api-documentation-checklist).
+
 ### Phase 0 acceptance checks
 
 Enable the database gates above, including `CLINICAL_UPGRADE_JDBC_URL`. Set the Hospital startup test's datasource to `clinical_db` in the disposable PostgreSQL instance. The focused run from the Hospital module is:
@@ -188,8 +214,8 @@ Clinical actions verify User bearer claims in the filter chain before controller
 | User cannot fetch a needed internal verification key | User rejects the service bearer with `401`; Hospital maps that response to `500`. |
 | Authenticated `GET /api/v1/hospital/technical/jwks` cannot fetch the keys | This diagnostic uses its own HTTP client and the generic Hospital exception handler returns `500`. |
 
-`GET /api/v1/hospital/technical/users/{id}` and `GET /api/v1/hospital/technical/jwks` use the USER/ADMIN fallback and are diagnostic routes. The technical user lookup uses different response coercion from doctor eligibility. It does not enforce clinical record ownership. The root-pinned Hospital revision contains `GET /api/v1/hospital/technical/authentication`. The working-tree revision removes it. Use a permitted clinical endpoint to check STAFF/DOCTOR authentication.
+`GET /api/v1/hospital/technical/users/{id}` and `GET /api/v1/hospital/technical/jwks` use the USER/ADMIN fallback and are diagnostic routes. The technical user lookup uses different response coercion from doctor eligibility. It has no clinical record ownership check. The current Hospital checkout has no `/api/v1/hospital/technical/authentication` controller. Use a permitted clinical endpoint to check STAFF/DOCTOR authentication. [Technical route inventory](API-INDEX.md#technical-and-operational-discovery)
 
-**Source versus OpenAPI and tests.** OpenAPI annotations advertise `502/503` for some malformed or unavailable User responses. `UserServiceClientTest` methods `differentiatesAuthoritativeMissingAccountFromOtherDependencyFailures`, `classifiesEligibilityTimeoutAsUnavailable`, and `doesNotCoerceAnActivationStringForEligibility` assert classifications the current client does not produce. `OutpatientRegistrationIntegrationTest.refusesUnavailableOrMalformedEligibilityAndOmitsConfirmedMissingAccounts` injects those exceptions through a mock, so it proves downstream handling only. `JwtAuthenticationTest` exercises cached and uncached JWKS outage behavior with a local fixture. Live key alignment and end-to-end integration remain unverified by this review.
+**Source versus test expectations.** The legacy status OpenAPI documents 503 for saturation of the eight local doctor lookup permits. `UserServiceClientTest.differentiatesAuthoritativeMissingAccountFromOtherDependencyFailures` expects a domain-specific missing-account error, `classifiesEligibilityTimeoutAsUnavailable` expects a 503 classification, and `doesNotCoerceAnActivationStringForEligibility` expects a 502 classification. The actual mappings are in the table above. `OutpatientRegistrationIntegrationTest.refusesUnavailableOrMalformedEligibilityAndOmitsConfirmedMissingAccounts` injects those exceptions through a mock and verifies downstream handling. [Generated response notes](API-INDEX.md#generated-openapi-response-notes)
 
 When diagnosing by correlation ID, check Hospital and User request completions and the matching JWKS request. See [registration validation diagnostics](TROUBLESHOOTING-REGISTRATION.md) and the [integration observability guide](../../observability/README.md).

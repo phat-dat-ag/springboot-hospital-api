@@ -1,8 +1,9 @@
 # ENC-001 encounter status changes
 
-PATCH /api/v1/hospital/encounters/{id}/status accepts a User-issued bearer JWT
-and an expected state. Send the exact current state supplied by an encounter
-read. The server supplies the event instant.
+`PATCH /api/v1/hospital/encounters/{id}/status` accepts a User-issued bearer
+JWT and an expected state on a legacy encounter. Send the exact current state
+supplied by an encounter read. The server supplies the event instant. For a
+managed room use [its dedicated lifecycle routes](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes).
 
 | Expected state | Target state | Actor |
 | --- | --- | --- |
@@ -52,15 +53,15 @@ arrival history, with no separate arrival column.
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Malformed UUID/body, validation failure, or required cancellation reason missing |
+| 400 | Malformed UUID/body, validation failure, missing cancellation reason, `USER_INVALID_RESPONSE`, or `USER_INVALID_ROLE` |
 | 401 | Missing or invalid authentication or unusable JWT subject |
 | 403 | Disallowed role or action, or unusable doctor identity |
 | 404 | Encounter absent or outside the verified doctor's assignment |
 | 409 | Expected state changed, transition disallowed, patient inactive, doctor license ineligible, or lock busy |
 | 500 | Persistence failed and the change rolled back, or doctor verification encountered an upstream HTTP/transport failure |
-| 503 | Hospital's doctor verification permits are saturated |
+| 503 | Hospital's doctor verification permits are saturated during an assigned-doctor transition |
 
-Caller-facing codes include `ENCOUNTER_REASON_REQUIRED`, `ENCOUNTER_STATUS_CONFLICT`, `ENCOUNTER_TRANSITION_NOT_ALLOWED`, `ENCOUNTER_PATIENT_INACTIVE`, `ENCOUNTER_DOCTOR_UNAVAILABLE`, `ENCOUNTER_LOCK_CONFLICT`, and `ENCOUNTER_START_REQUIRED`. See [actual User lookup mappings](DEVELOPMENT.md#authentication-and-user-lookup-failures) for malformed responses and OpenAPI discrepancies.
+Caller-facing codes include `ENCOUNTER_REASON_REQUIRED`, `ENCOUNTER_STATUS_CONFLICT`, `ENCOUNTER_TRANSITION_NOT_ALLOWED`, `ENCOUNTER_PATIENT_INACTIVE`, `ENCOUNTER_DOCTOR_UNAVAILABLE`, `ENCOUNTER_LOCK_CONFLICT`, and `ENCOUNTER_START_REQUIRED`. On a stale state or lock conflict, re-read the encounter before retrying the transition. For `503 DOCTOR_ACCOUNT_UNAVAILABLE`, retry after the local lookup load subsides. The generated OpenAPI describes the current mapping for bindable malformed User replies (400), HTTP or transport failures (500), and local lookup saturation (503). [User lookup mappings and test expectations](DEVELOPMENT.md#authentication-and-user-lookup-failures)
 
 Before taking row locks, Hospital maps the authenticated User UUID to an
 active doctor profile and asks User Service whether the account is currently

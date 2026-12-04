@@ -2,7 +2,8 @@
 
 `GET /api/v1/hospital/patients/{id}` opens the demographic header of an
 active chart before staff use the patient's UUID for a clinical workflow.
-Supply a valid User Service bearer token and a patient UUID.
+Supply a valid User Service bearer token and a patient UUID from registration
+or search. The endpoint takes no query parameters or request body.
 
 Spring Security authorizes the STAFF role to read active patient
 demographics for registration and administrative work. In the synthetic single-clinic demo, STAFF can use the patient UUID returned by registration or filtered search to open an active chart.
@@ -16,7 +17,7 @@ and USER have no explicit clinical read permission for PAT-003.
 Hospital now interprets the User Service role numbers as USER=1,
 PATIENT=2, STAFF=3, DOCTOR=4 and ADMIN=5. Use an existing activated STAFF account provisioned through User Service.
 
-On success, the standard envelope contains `id`,
+On success, `data` in the standard envelope contains `id`,
 `medicalRecordNumber`, `givenName`, `familyName`, `dateOfBirth`,
 `sexAtBirth`, and `updatedAt`. Null fields are omitted. The response
 uses `Cache-Control: no-store`.
@@ -26,7 +27,7 @@ uses `Cache-Control: no-store`.
 | 400 | Invalid patient UUID |
 | 401 | Missing or invalid authentication, including an invalid actor UUID |
 | 403 | Caller lacks the STAFF role |
-| 404 | Patient is missing or inactive |
+| 404 | `RESOURCE_NOT_FOUND` for a missing or inactive patient |
 | 500 | Persistence failure, including `PATIENT_ACCESS_LOG_FAILED` if the access event cannot be written |
 
 The service writes one allowed `view` event with actor UUID, patient

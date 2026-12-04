@@ -18,7 +18,6 @@ import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Verifi
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Verify;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.WorkItem;
 
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -56,7 +55,6 @@ public class AncillaryController extends BaseController {
     private final AncillaryResultService ancillaryResultService;
 
     @GetMapping("/ancillary/catalog")
-    @Operation(summary = "List active priced ancillary services as an eligible physician")
     public ResponseEntity<@NonNull APIResponse<List<CatalogService>>> catalog(
             @RequestParam(required = false)
             UUID after,
@@ -72,7 +70,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PostMapping("/room-encounters/{encounterId}/ancillary-orders")
-    @Operation(summary = "Order a service for the assigned in-progress room")
     public ResponseEntity<@NonNull APIResponse<WorkItem>> create(
             @PathVariable
             UUID encounterId,
@@ -96,7 +93,6 @@ public class AncillaryController extends BaseController {
     }
 
     @GetMapping("/room-encounters/{encounterId}/ancillary-orders")
-    @Operation(summary = "Review ancillary orders for the currently assigned room")
     public ResponseEntity<@NonNull APIResponse<List<WorkItem>>> roomOrders(
             @PathVariable
             UUID encounterId,
@@ -120,7 +116,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PostMapping("/room-encounters/{encounterId}/ancillary-orders/{orderId}/cancel")
-    @Operation(summary = "Cancel unperformed work for the assigned room")
     public ResponseEntity<@NonNull APIResponse<WorkItem>> cancel(
             @PathVariable
             UUID encounterId,
@@ -143,7 +138,6 @@ public class AncillaryController extends BaseController {
     }
 
     @GetMapping("/visits/{visitId}/ancillary-finance")
-    @Operation(summary = "Review posted money and order commitments as an assigned cashier")
     public ResponseEntity<@NonNull APIResponse<CashierView>> finance(
             @PathVariable
             UUID visitId,
@@ -167,7 +161,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PostMapping("/visits/{visitId}/ancillary-authorizations")
-    @Operation(summary = "Authorize selected ancillary orders as an assigned cashier")
     public ResponseEntity<@NonNull APIResponse<Authorization>> approve(
             @PathVariable
             UUID visitId,
@@ -187,7 +180,6 @@ public class AncillaryController extends BaseController {
     }
 
     @GetMapping("/ancillary/services/{serviceId}/worklist")
-    @Operation(summary = "List assigned-service ancillary work and its authorization state")
     public ResponseEntity<@NonNull APIResponse<List<WorkItem>>> worklist(
             @PathVariable
             UUID serviceId,
@@ -211,7 +203,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PostMapping("/ancillary/services/{serviceId}/orders/{orderId}/start")
-    @Operation(summary = "Claim authorized work as an assigned service operator")
     public ResponseEntity<@NonNull APIResponse<WorkItem>> start(
             @PathVariable
             UUID serviceId,
@@ -229,7 +220,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PostMapping("/ancillary/services/{serviceId}/orders/{orderId}/performance")
-    @Operation(summary = "Record performed work and post its approved charge")
     public ResponseEntity<@NonNull APIResponse<WorkItem>> perform(
             @PathVariable
             UUID serviceId,
@@ -247,7 +237,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PutMapping("/ancillary/services/{serviceId}/orders/{orderId}/result-draft")
-    @Operation(summary = "Enter a result or correction draft for performed work")
     public ResponseEntity<@NonNull APIResponse<Draft>> draft(
             @PathVariable
             UUID serviceId,
@@ -266,7 +255,6 @@ public class AncillaryController extends BaseController {
     }
 
     @PostMapping("/ancillary/services/{serviceId}/orders/{orderId}/result-verification")
-    @Operation(summary = "Verify the reviewed draft as a distinct assigned verifier")
     public ResponseEntity<@NonNull APIResponse<VerifiedResult>> verify(
             @PathVariable
             UUID serviceId,
@@ -290,7 +278,6 @@ public class AncillaryController extends BaseController {
     }
 
     @GetMapping("/ancillary/services/{serviceId}/orders/{orderId}/results")
-    @Operation(summary = "Read authorized service result history and visible draft")
     public ResponseEntity<@NonNull APIResponse<Results>> staffResults(
             @PathVariable
             UUID serviceId,
@@ -320,7 +307,6 @@ public class AncillaryController extends BaseController {
 
     @GetMapping("/visits/{visitId}/room-encounters/{encounterId}"
             + "/ancillary-orders/{orderId}/results")
-    @Operation(summary = "Read verified result history for the currently assigned room")
     public ResponseEntity<@NonNull APIResponse<Results>> clinicalResults(
             @PathVariable
             UUID visitId,

@@ -10,9 +10,6 @@ import com.hospitalmanagement.hospital.patient.dto.response.PatientSearchRespons
 import com.hospitalmanagement.hospital.patient.service.PatientSearchService;
 import com.hospitalmanagement.hospital.patient.service.PatientService;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -37,17 +34,6 @@ public class PatientController extends BaseController {
     private final PatientSearchService patientSearchService;
 
     @GetMapping
-    @Operation(
-            summary = "Search active patients",
-            description = "Requires STAFF and at least one filter. Returned records are access-logged."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Patient search results, possibly empty"),
-            @ApiResponse(responseCode = "400", description = "Invalid filters, pagination or sort"),
-            @ApiResponse(responseCode = "401", description = "Invalid or missing authentication"),
-            @ApiResponse(responseCode = "403", description = "STAFF authority required"),
-            @ApiResponse(responseCode = "500", description = "Unable to record patient access")
-    })
     public ResponseEntity<@NonNull APIResponse<PatientSearchResponse>> searchPatients(
             @ParameterObject
             @ModelAttribute
@@ -63,17 +49,6 @@ public class PatientController extends BaseController {
     }
 
     @PostMapping
-    @Operation(
-            summary = "Register a patient and optional contacts",
-            description = "Requires STAFF. Saves patient, contacts and audit metadata atomically."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Patient registered"),
-            @ApiResponse(responseCode = "400", description = "Invalid registration or contacts"),
-            @ApiResponse(responseCode = "401", description = "Invalid or missing authentication"),
-            @ApiResponse(responseCode = "403", description = "STAFF authority required"),
-            @ApiResponse(responseCode = "409", description = "Medical record number already exists")
-    })
     public ResponseEntity<@NonNull APIResponse<PatientRegistrationResponse>> registerPatient(
             @RequestBody
             @Valid

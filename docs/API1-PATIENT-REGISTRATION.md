@@ -2,8 +2,9 @@
 
 Implemented endpoint: `POST /api/v1/hospital/patients`.
 See [the learning plan](API-LEARNING-PLAN.md) and [database reference](DATABASE.md)
-for the wider design. [Patient search](API2-PATIENT-SEARCH.md) is also implemented;
-encounter status changes remain later work.
+for the wider design. Use [patient search](API2-PATIENT-SEARCH.md) to reuse an
+active chart and [managed intake](API10-MANAGED-OUTPATIENT-INTAKE.md) to open a
+visit with the returned patient UUID.
 
 ## Request and authentication
 

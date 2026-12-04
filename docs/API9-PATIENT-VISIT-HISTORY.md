@@ -5,9 +5,13 @@ current User account and resolves its linked active doctor profile. Other
 roles receive 403. Missing or invalid authentication receives 401. Reads
 use the existing APIResponse envelope and Cache-Control: no-store.
 
+These endpoints cover legacy encounters. Use the [managed visit progress
+view](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes) for current
+room and ticket status.
+
 ## Patient visit history
 
-GET /api/v1/hospital/patients/{id}/encounters?size=20
+`GET /api/v1/hospital/patients/{id}/encounters?size=20` uses the patient UUID.
 
 The patient must be active and have at least one completed encounter assigned
 to the caller. A missing patient or an unavailable care relationship returns
@@ -19,7 +23,7 @@ Patient contacts, MRN, chief complaint and cancellation reason are excluded.
 
 ## Encounter status history
 
-GET /api/v1/hospital/encounters/{id}/status-history?size=20
+`GET /api/v1/hospital/encounters/{id}/status-history?size=20` uses the encounter UUID.
 
 Only the currently assigned doctor can read the chronology. Missing or out-of-scope encounters return `404 ENCOUNTER_NOT_FOUND`. Each item
 contains the status event UUID, previous status when present, new status,

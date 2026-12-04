@@ -16,7 +16,10 @@ check. All successful responses use APIResponse and Cache-Control: no-store.
 
 ## Endpoints
 
-Paths below are relative to /api/v1/hospital/encounters/{id}.
+Paths below are relative to `/api/v1/hospital/encounters/{id}`. Use the
+encounter UUID. Get `noteId` from the `data.id` of a created note or the
+`data.items` of a note list. GET requests take no body. Write requests use
+the JSON bodies described below.
 
 | Method and path | Success | Data |
 | --- | --- | --- |
@@ -61,6 +64,11 @@ from the persisted note ID, update instant, status and content.
 ~~~json
 {"content":"Synthetic assessment text"}
 ~~~
+
+After reading the draft, edit with `{"content":"Synthetic assessment updated.","expectedRevision":"<reviewed revision>"}`.
+Sign with `{"expectedRevision":"<revision from the edit response>"}`.
+The 200 signature response returns `data.status` as `signed` and includes
+`data.signedAt`. Refresh the note before retrying an uncertain edit or signature.
 
 A stale revision, attempted edit of a signed note, or repeated signature returns `409 CLINICAL_NOTE_CONFLICT`. A write outside `in_progress` returns `409 CLINICAL_ENCOUNTER_NOT_IN_PROGRESS`. A caller cannot edit
 or sign a different doctor's draft. Drafts are visible only to their author

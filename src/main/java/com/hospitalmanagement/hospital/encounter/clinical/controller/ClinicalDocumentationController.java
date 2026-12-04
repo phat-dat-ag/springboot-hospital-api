@@ -14,8 +14,6 @@ import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Recor
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.SignNote;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Vitals;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.NonNull;
@@ -39,21 +37,11 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/hospital/encounters/{id}")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
-@ApiResponse(responseCode = "400", description = "Invalid request")
-@ApiResponse(responseCode = "401", description = "Missing or invalid authentication")
-@ApiResponse(responseCode = "403", description = "Current doctor identity required")
-@ApiResponse(responseCode = "404", description = "Missing or out-of-scope resource")
-@ApiResponse(responseCode = "409", description = "Encounter, lock or draft revision conflict")
-@ApiResponse(responseCode = "500", description = "Required persistence failed")
-@ApiResponse(responseCode = "502", description = "Invalid account verification response")
-@ApiResponse(responseCode = "503", description = "Account verification unavailable")
 @RequiredArgsConstructor
 public class ClinicalDocumentationController extends BaseController {
     private final ClinicalDocumentationService clinicalDocumentationService;
 
     @PostMapping("/vitals")
-    @Operation(summary = "Record vital measurements during examination")
-    @ApiResponse(responseCode = "201", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Vitals>> recordVitals(
             @PathVariable
             UUID id,
@@ -71,8 +59,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @GetMapping("/vitals")
-    @Operation(summary = "List vital measurements")
-    @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Page<Vitals>>> vitals(
             @PathVariable
             UUID id,
@@ -92,8 +78,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @PostMapping("/notes")
-    @Operation(summary = "Create a draft assessment")
-    @ApiResponse(responseCode = "201", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> create(
             @PathVariable
             UUID id,
@@ -111,8 +95,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @GetMapping("/notes")
-    @Operation(summary = "List visible note summaries")
-    @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Page<NoteSummary>>> notes(
             @PathVariable
             UUID id,
@@ -132,8 +114,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @GetMapping("/notes/{noteId}")
-    @Operation(summary = "Read a clinical note")
-    @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> note(
             @PathVariable
             UUID id,
@@ -150,8 +130,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @PatchMapping("/notes/{noteId}")
-    @Operation(summary = "Update the reviewed draft revision")
-    @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> edit(
             @PathVariable
             UUID id,
@@ -172,8 +150,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @PostMapping("/notes/{noteId}/signature")
-    @Operation(summary = "Sign the reviewed draft revision")
-    @ApiResponse(responseCode = "200", description = "Clinical request succeeded")
     public ResponseEntity<@NonNull APIResponse<Note>> sign(
             @PathVariable
             UUID id,
@@ -194,7 +170,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @GetMapping("/conclusion")
-    @Operation(summary = "Read the currently assigned encounter's own conclusion")
     public ResponseEntity<@NonNull APIResponse<ClinicalDtos.Conclusion>> readConclusion(
             @PathVariable
             UUID id,
@@ -208,8 +183,6 @@ public class ClinicalDocumentationController extends BaseController {
     }
 
     @PutMapping("/conclusion")
-    @Operation(summary = "Set the assigned encounter's independent clinical conclusion")
-    @ApiResponse(responseCode = "200", description = "Conclusion stored")
     public ResponseEntity<@NonNull APIResponse<ClinicalDtos.Conclusion>> conclusion(
             @PathVariable
             UUID id,

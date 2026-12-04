@@ -16,7 +16,6 @@ import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.TicketComman
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.TicketPage;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Visit;
 
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -52,7 +51,6 @@ public class OutpatientIntakeController extends BaseController {
     private final ExaminationPricing examinationPricing;
 
     @PostMapping("/reception/tickets")
-    @Operation(summary = "Issue or replay an anonymous reception ticket as STAFF")
     public ResponseEntity<@NonNull APIResponse<Ticket>> issue(
             @Valid
             @RequestBody
@@ -67,7 +65,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @GetMapping("/reception/tickets")
-    @Operation(summary = "List active reception tickets in a clinic date and lane as STAFF")
     public ResponseEntity<@NonNull APIResponse<TicketPage>> list(
             @RequestParam
             ReceptionQueue queue,
@@ -91,7 +88,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @GetMapping("/reception/tickets/{ticketId}")
-    @Operation(summary = "Read a reception ticket as STAFF")
     public ResponseEntity<@NonNull APIResponse<Ticket>> ticket(@PathVariable UUID ticketId) {
         return success(
                 receptionService.get(ticketId),
@@ -100,7 +96,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @PostMapping("/reception/calls")
-    @Operation(summary = "Claim the next waiting reception ticket as STAFF")
     public ResponseEntity<@NonNull APIResponse<Ticket>> call(
             @Valid
             @RequestBody
@@ -119,7 +114,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @PostMapping("/reception/tickets/{ticketId}/category-correction")
-    @Operation(summary = "Cancel an unlinked normal ticket held by this staff member")
     public ResponseEntity<@NonNull APIResponse<Ticket>> correctCategory(
             @PathVariable
             UUID ticketId,
@@ -134,7 +128,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @GetMapping("/rooms")
-    @Operation(summary = "List active examination rooms as STAFF")
     public ResponseEntity<@NonNull APIResponse<RoomPage>> rooms(
             @RequestParam(required = false)
             UUID after,
@@ -148,7 +141,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @PostMapping("/reception/tickets/{ticketId}/visit")
-    @Operation(summary = "Register a managed visit from this staff member's serving ticket")
     public ResponseEntity<@NonNull APIResponse<Visit>> register(
             @PathVariable
             UUID ticketId,
@@ -165,7 +157,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @GetMapping("/visits/{visitId}")
-    @Operation(summary = "Review managed intake as its registrar or an assigned cashier")
     public ResponseEntity<@NonNull APIResponse<Visit>> visit(
             @PathVariable
             UUID visitId,
@@ -178,7 +169,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @PostMapping("/visits/{visitId}/examination-payment")
-    @Operation(summary = "Confirm the reviewed examination payment as an assigned cashier")
     public ResponseEntity<@NonNull APIResponse<Visit>> confirmPayment(
             @PathVariable
             UUID visitId,
@@ -199,7 +189,6 @@ public class OutpatientIntakeController extends BaseController {
     }
 
     @PostMapping("/examination-rates")
-    @Operation(summary = "Schedule an effective-dated examination rate as ADMIN")
     public ResponseEntity<@NonNull APIResponse<Rate>> scheduleRate(
             @Valid
             @RequestBody

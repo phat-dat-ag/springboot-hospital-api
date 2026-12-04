@@ -1,4 +1,7 @@
-# Outpatient workflow and API index
+# Outpatient workflow
+
+Use the [Hospital API integration guide](API-INDEX.md) for the generated
+contract, authentication, and frontend integration steps.
 
 Managed outpatient intake supports three reception lanes, multi-room registration,
 an upfront examination payment and room tickets. STAFF handles reception, an
@@ -36,7 +39,7 @@ roles, statuses, errors and a synthetic request sequence.
 
 ## Integrate with patient and compatibility encounter APIs
 
-Use the User API to obtain an access token. Send it as an `Authorization: Bearer …` header and use `Content-Type: application/json` for requests with JSON bodies. Hospital uses the user-token JWKS owner and applies route and resource rules in addition to validating the bearer. The actor's `sub` must be a UUID. Role 3 is STAFF and role 4 is DOCTOR. ADMIN does not inherit clinical permissions. The clinical controllers return an `APIResponse` with results under `data`. Use the returned IDs for later operations. Business and validation errors normally carry a top-level `code`; Spring Security 401/403 responses can have a different format. Dev OpenAPI is at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`. Use the linked contracts and the [failure guide](DEVELOPMENT.md#authentication-and-user-lookup-failures) when an annotation differs from source.
+Follow the [authentication and response guide](API-INDEX.md#authentication-and-response-handling). The table shows which shared and legacy routes support the existing compatibility workflow.
 
 | Operation | HTTP path | Access | Contract and examples |
 | --- | --- | --- | --- |
@@ -55,7 +58,7 @@ Use the User API to obtain an access token. Send it as an `Authorization: Bearer
 | Sign assessment | `POST /api/v1/hospital/encounters/{id}/notes/{noteId}/signature` | Assigned authoring DOCTOR | [Signature and revision checks](API7-CLINICAL-DOCUMENTATION.md#draft-review-and-sign) |
 | Search diagnosis catalog | `GET /api/v1/hospital/diagnosis-codes` | Verified DOCTOR with a linked profile | [Diagnosis codes](API8-ENCOUNTER-DIAGNOSES.md) |
 | Record/list diagnoses | `POST` / `GET /api/v1/hospital/encounters/{id}/diagnoses` | Assigned DOCTOR | [Primary and duplicate diagnosis rules](API8-ENCOUNTER-DIAGNOSES.md) |
-| Store the conclusion | `PUT /api/v1/hospital/encounters/{id}/conclusion` | Assigned DOCTOR | [Conclusion payload](API8-ENCOUNTER-DIAGNOSES.md#record-the-separate-conclusion) |
+| Read or store the conclusion | `GET` / `PUT /api/v1/hospital/encounters/{id}/conclusion` | Assigned DOCTOR | [Conclusion payload](API8-ENCOUNTER-DIAGNOSES.md#record-the-separate-conclusion) |
 | Read completed patient visits | `GET /api/v1/hospital/patients/{id}/encounters` | DOCTOR, scoped to assigned completed visits | [Patient visit history](API9-PATIENT-VISIT-HISTORY.md#patient-visit-history) |
 | Read encounter status timeline | `GET /api/v1/hospital/encounters/{id}/status-history` | Assigned DOCTOR | [Status history](API9-PATIENT-VISIT-HISTORY.md#encounter-status-history) |
 

@@ -1,7 +1,8 @@
 # P02 outpatient doctor selection and encounter registration
 
-This guide covers compatibility encounter registration. For a multi-room visit
-with reception and examination payment, use the [managed intake API](API10-MANAGED-OUTPATIENT-INTAKE.md).
+This guide covers shared doctor selection and compatibility encounter
+registration. Use the [managed intake API](API10-MANAGED-OUTPATIENT-INTAKE.md)
+for visits with reception and examination payment, with one room or several.
 
 Use a User-issued STAFF bearer token for both endpoints. USER, PATIENT, DOCTOR,
 and ADMIN receive 403. An absent or invalid bearer receives 401. Successful
@@ -70,7 +71,7 @@ lifetime. There is no automatic cleanup.
 
 | Status | Examples |
 | --- | --- |
-| 400 | Missing or invalid key, unsupported request fields, invalid schedule |
+| 400 | Missing or invalid key, invalid schedule, `USER_INVALID_RESPONSE`, or `USER_INVALID_ROLE` |
 | 404 | Patient missing or inactive, or doctor missing |
 | 409 | `ENCOUNTER_IDEMPOTENCY_CONFLICT`, `ENCOUNTER_OPEN_VISIT`, `ENCOUNTER_DOCTOR_UNAVAILABLE`, `DOCTOR_ACCOUNT_INACTIVE`, `DOCTOR_ACCOUNT_ROLE_INVALID`, or `ENCOUNTER_LOCK_CONFLICT` |
 | 500 | `ENCOUNTER_REGISTRATION_FAILED` on a required write failure; `INTERNAL_SERVER_ERROR` on upstream HTTP/transport failure |

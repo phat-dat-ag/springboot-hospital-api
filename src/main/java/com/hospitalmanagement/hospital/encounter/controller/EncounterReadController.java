@@ -6,8 +6,6 @@ import com.hospitalmanagement.hospital.config.OpenApiConfig;
 import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
 import com.hospitalmanagement.hospital.encounter.dto.EncounterView;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -32,12 +30,6 @@ public class EncounterReadController extends BaseController {
     private final EncounterReadService encounterReadService;
 
     @GetMapping
-    @Operation(summary = "Read the clinic reception queue as STAFF")
-    @ApiResponse(responseCode = "200", description = "Reception queue")
-    @ApiResponse(responseCode = "400", description = "Invalid filter or page")
-    @ApiResponse(responseCode = "401", description = "Missing or invalid bearer")
-    @ApiResponse(responseCode = "403", description = "STAFF authority required")
-    @ApiResponse(responseCode = "500", description = "Unable to record encounter access")
     public ResponseEntity<@NonNull APIResponse<EncounterReadService.Page>> reception(
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
@@ -68,14 +60,6 @@ public class EncounterReadController extends BaseController {
     }
 
     @GetMapping("/assigned")
-    @Operation(summary = "Read the authenticated DOCTOR's assigned queue")
-    @ApiResponse(responseCode = "200", description = "Assigned queue")
-    @ApiResponse(responseCode = "400", description = "Invalid filter or page")
-    @ApiResponse(responseCode = "401", description = "Missing or invalid bearer")
-    @ApiResponse(responseCode = "403", description = "Active doctor identity required")
-    @ApiResponse(responseCode = "500", description = "Unable to record encounter access")
-    @ApiResponse(responseCode = "502", description = "Invalid account verification response")
-    @ApiResponse(responseCode = "503", description = "Account verification unavailable")
     public ResponseEntity<@NonNull APIResponse<EncounterReadService.Page>> assigned(
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
@@ -106,14 +90,6 @@ public class EncounterReadController extends BaseController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Read operational details as STAFF or the assigned DOCTOR")
-    @ApiResponse(responseCode = "200", description = "Operational encounter details")
-    @ApiResponse(responseCode = "401", description = "Missing or invalid bearer")
-    @ApiResponse(responseCode = "403", description = "Active authorized identity required")
-    @ApiResponse(responseCode = "404", description = "Missing or out-of-scope encounter")
-    @ApiResponse(responseCode = "500", description = "Unable to record encounter access")
-    @ApiResponse(responseCode = "502", description = "Invalid account verification response")
-    @ApiResponse(responseCode = "503", description = "Account verification unavailable")
     public ResponseEntity<@NonNull APIResponse<EncounterView>> details(
             @PathVariable UUID id,
             JwtAuthenticationToken authentication
@@ -125,8 +101,6 @@ public class EncounterReadController extends BaseController {
     }
 
     @GetMapping("/{id}/status-history")
-    @Operation(summary = "Read the assigned encounter's status chronology")
-    @ApiResponse(responseCode = "404", description = "Missing or out-of-scope encounter")
     public ResponseEntity<@NonNull APIResponse<EncounterReadService.StatusHistory>> history(
             @PathVariable UUID id,
             @RequestParam(required = false) String cursor,

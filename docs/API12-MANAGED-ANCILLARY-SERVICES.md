@@ -6,9 +6,9 @@ envelope and `Cache-Control: no-store`.
 
 | Method and route | Authorization and response |
 | --- | --- |
-| `GET /ancillary/catalog` | Eligible DOCTOR. Lists active priced services and optional BHYT patient-pay estimates. |
+| `GET /ancillary/catalog` | DOCTOR with an active linked Hospital profile and active User account. Lists active priced services and optional BHYT patient-pay estimates. Room assignment is unnecessary for the catalog. |
 | `POST /room-encounters/{encounterId}/ancillary-orders` | Currently assigned eligible DOCTOR in a paid, started room. Returns 201 or 200 replay. |
-| `GET /room-encounters/{encounterId}/ancillary-orders` | Currently assigned DOCTOR for that started room. Returns the orders and the clinical requests. |
+| `GET /room-encounters/{encounterId}/ancillary-orders` | Currently assigned DOCTOR for a paid room that has a start timestamp. Returns the orders and the clinical requests, including after room completion. |
 | `POST /room-encounters/{encounterId}/ancillary-orders/{orderId}/cancel` | Currently assigned eligible DOCTOR. Cancels ordered or started work before performance. |
 | `GET /visits/{visitId}/ancillary-finance` | STAFF with an active cashier assignment. Returns the visit revision, balances and financial order list. |
 | `POST /visits/{visitId}/ancillary-authorizations` | Assigned STAFF cashier. Commits approval and any money received. Returns 201 or 200 replay. |
@@ -20,13 +20,19 @@ envelope and `Cache-Control: no-store`.
 | `GET /ancillary/services/{serviceId}/orders/{orderId}/results` | STAFF granted the service. The draft author and verifier can read drafts. |
 | `GET /visits/{visitId}/room-encounters/{encounterId}/ancillary-orders/{orderId}/results` | Currently assigned DOCTOR for the ordering room. Returns verified revisions. All three IDs must match. |
 
-Catalog, order lists, and worklist use a UUID `after` cursor. Supply the last
+Successful reads, cancellation, start, performance, draft writes and
+verification return 200. The start and performance routes take no request
+body. Required inputs for writes are shown below. Order creation and cashier
+authorization both require `Idempotency-Key`, 1–128 ASCII letters, digits,
+dots, underscores, tildes or hyphens.
+
+Catalog, order lists, and worklist use an optional UUID `after` cursor. Supply the last
 item's ID or `order.id` from the preceding page. Cashier order pagination uses
 the same cursor. Result history uses `before` with the last revision number.
 Lists accept `size` from 1 through 100 (default 20). The current verified result
 stays visible while paging through older revisions. Finance and operations
 return minimal identifiers and stage data. The cashier view omits the clinical
-request and results.
+request and results. Omit `after` and `before` on the first page.
 
 ## Order and cashier workflow
 
@@ -36,8 +42,10 @@ Create an order with an `Idempotency-Key` and this body:
 {"serviceId":"<catalog-service-uuid>","clinicalRequest":"Synthetic hemoglobin request.","required":true}
 ```
 
-The server snapshots the configured tariff and an optional BHYT patient-pay
-estimate. `required` is an explicit decision by the ordering physician. The
+`serviceId`, nonblank `clinicalRequest` (at most 2,000 characters), and the
+boolean `required` are required. The server snapshots the configured tariff
+and an optional BHYT patient-pay estimate. The physician decides whether the
+result is required for completion. The
 visit's payment category applies to every order. Use a new key for an
 intentional repeat. Reuse the original key with the same room, service,
 required flag, and clinical request to recover the committed order.
@@ -55,9 +63,10 @@ Send an `Idempotency-Key` and the revision from the cashier view:
 {"expectedRevision":17,"orderIds":["<order-uuid>"],"receivedVnd":120000}
 ```
 
-The cashier selects up to 50 distinct orders. For service pricing, the
-snapshotted tariff is the patient amount. For BHYT, record confirmed amounts
-from supported coverage evidence for each selected order:
+The cashier selects up to 50 distinct orders. For service pricing, use the
+snapshotted tariff and omit `coverage`. For BHYT, provide confirmed coverage
+for each selected order. The confirmed patient amount can be zero and must
+not exceed the snapshotted tariff:
 
 ```json
 {
@@ -70,7 +79,8 @@ from supported coverage evidence for each selected order:
 }
 ```
 
-The reference identifies the authorized coverage evidence. Keep identifying
+The nonblank `reference` is limited to 128 characters and identifies the
+authorized coverage evidence. Keep identifying
 patient information out of the reference. Estimates are informational. A
 missing BHYT confirmation blocks approval, even if an estimate is zero.
 The recorded split allocates the tariff between confirmed patient payment and
@@ -120,7 +130,8 @@ and creates a new draft UUID. Until verification, the stage is
 `awaiting_verification`, and the physician sees no unverified content. Send
 `{"draftId":"<reviewed-draft-uuid>"}` to verify. Initial verification publishes
 revision 1 and changes the order to `completed`. A correction supplies the
-current verified revision and a reason:
+current verified revision and a reason (required for corrections, up to 500
+characters):
 
 ```json
 {"expectedRevision":1,"numericValue":13.5,"unit":"g/dL","correctionReason":"Synthetic value rechecked."}
@@ -138,6 +149,7 @@ Performed work proceeds through verification and retains its charge and history.
 
 | Error | Meaning |
 | --- | --- |
+| 400 | Invalid body, supplied key format, cursor or coverage, including duplicate order IDs or coverage supplied for service pricing. |
 | 401 / 403 | Missing or invalid authentication, wrong role, missing cashier or service grant, or an unauthorized performer/verifier. |
 | 404 | Resource outside the caller's scope, mismatched nested identifiers, inactive or unpriced catalog service, or mismatched attachment. |
 | `409 ANCILLARY_DEPOSIT_REQUIRED` | Send the patient to the deposit counter for authorization of this order. |
@@ -147,22 +159,59 @@ Performed work proceeds through verification and retains its charge and history.
 | `409 ANCILLARY_ORDER_STATE` / `ANCILLARY_RESULT_CONFLICT` | Reload the order or result before attempting another transition. |
 | `409 ANCILLARY_RESULTS_PENDING` | Resolve the order UUIDs listed in `error.details` before completing or skipping the room. |
 | `409 OUTPATIENT_REQUEST_CONFLICT` | This key already identifies different request data. |
+| `500 INTERNAL_SERVER_ERROR` | Includes an omitted required `Idempotency-Key` under the current generic header exception mapping. Check the header before retrying. |
 
 ## Synthetic two-room example
 
-1. Pay a two-room service visit through Phase 1. Call, assign, and start the
-   first room through Phase 2.
-2. Order the configured synthetic blood test priced at VND 60,000. Before
-   approval, try to start it and expect `ANCILLARY_DEPOSIT_REQUIRED`.
-3. The cashier reads the visit finance view, then posts the VND 120,000
-   receipt and approves the blood test. Service staff start and perform it.
-   Submit the lab draft above and have a different verifier publish it.
-4. Complete the first room after signing its assessment, recording a primary
-   diagnosis and saving its conclusion. Call, assign and start the second room.
-5. Order the synthetic X-ray priced at VND 90,000 in the second room. With
-   VND 60,000 still available, collect a VND 30,000 top-up and authorize the
-   X-ray. Perform it, enter the text report, verify, and complete its room.
-6. On a separate synthetic BHYT visit, use the explicit confirmed-zero
-   example above and confirm that approval has no funding movement.
+Pay a `SERVICE` visit with two rooms using the intake example. Call, assign,
+and start one room using the room care example. Use the actual response IDs,
+fresh command keys, and the separate principals indicated below. Seed the
+synthetic blood test at VND 60,000 and X-ray at VND 90,000, then grant the
+performer and a distinct verifier access to both services.
+
+| Actor | Request under `/api/v1/hospital/outpatient` | Input and next value |
+| --- | --- | --- |
+| Physician | `GET /ancillary/catalog` | Read the blood `data[].id` as `serviceId`. |
+| Physician | `POST /room-encounters/{encounterId}/ancillary-orders` | Header `Idempotency-Key: demo-blood-order` and the blood order body above. Use `data.order.id` as `orderId`. |
+| Performer | `POST /ancillary/services/{serviceId}/orders/{orderId}/start` | Before approval, expect 409 `ANCILLARY_DEPOSIT_REQUIRED`. The order remains available. |
+| Cashier | `GET /visits/{visitId}/ancillary-finance` | Read `data.revision` and review the financial orders and balance. |
+| Cashier | `POST /visits/{visitId}/ancillary-authorizations` | Header `Idempotency-Key: demo-blood-deposit`. Send `expectedRevision`, `orderIds` and `receivedVnd: 120000`. The 201 response has `data.id`, `decision: ancillary_deposit` and `paymentId`. An identical retry returns 200. |
+| Performer | `POST /ancillary/services/{serviceId}/orders/{orderId}/start`, then `POST /ancillary/services/{serviceId}/orders/{orderId}/performance` | Empty body for both. `data.order.stage` becomes `awaiting_result` after performance. |
+| Performer | `PUT /ancillary/services/{serviceId}/orders/{orderId}/result-draft` | Send the lab draft above. Use `data.id` as `draftId`. |
+| Verifier | `POST /ancillary/services/{serviceId}/orders/{orderId}/result-verification` | Send `{"draftId":"<reviewed-draft-uuid>"}`. The first published `data.revision` is `1`. |
+| Physician | `GET /visits/{visitId}/room-encounters/{encounterId}/ancillary-orders/{orderId}/results` | Review `data.current.values` for the ordering room. |
+| Physician | `POST /room-encounters/{encounterId}/completion` | After signing an assessment, recording a primary diagnosis and saving the conclusion, send an empty body. The room status becomes `completed`. |
+
+Call, assign and start the other room. Repeat the order, work and verification
+steps for X-ray, using its service ID and new keys. Finance now shows VND
+60,000 available. Review a fresh revision and use `receivedVnd: 30000` for
+the X-ray authorization. Enter the text draft above. After verification and
+chart completion, complete that room. This ends the current managed room
+workflow. Visit-wide finalization and settlement remain later phases.
+
+On a separate paid `BHYT` visit, start a room, order the service, read a fresh
+cashier revision, and use the confirmed-zero `coverage` example above with a
+new authorization key. Verify the 201 response has `decision: no_patient_due`,
+`data.orders[0].patientPayVnd` equal to zero, and no `paymentId` or
+`receivedVnd` fields. Start the order after approval as in the table.
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "40000000-0000-4000-8000-000000000101",
+    "visitId": "40000000-0000-4000-8000-000000000102",
+    "cashierId": "40000000-0000-4000-8000-000000000103",
+    "decision": "no_patient_due",
+    "authorizedAt": "2026-12-04T04:20:00Z",
+    "orders": [{
+      "orderId": "40000000-0000-4000-8000-000000000104",
+      "patientPayVnd": 0,
+      "coverageReference": "SYNTHETIC-COVERAGE-RECORD"
+    }]
+  },
+  "meta": { "timestamp": "2026-12-04T04:20:00Z" }
+}
+```
 
 See the [catalog fixtures and verification commands](DEVELOPMENT.md#phase-3-ancillary-verification).

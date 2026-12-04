@@ -743,6 +743,30 @@ documentation. Verify Spring and JPA scanning, default and qualified bean
 selection, validation and Jackson contracts, and transaction and security
 proxies. Reuse existing service and persistence responsibilities.
 
+## HTTP API Documentation Checklist
+
+Every endpoint addition, change, or removal includes this documentation work
+in the same change:
+
+1. Update the feature documentation in `config/openapi` by HTTP method and
+   full path. Keep operation summaries and response descriptions concise.
+   Keep route, request, validation, and security metadata with the binding
+   that Spring reads to generate the structural contract. Reuse shared
+   responses only when their status, body, and meaning apply. Preserve
+   operation IDs where possible.
+2. Update the authoritative feature guide and the [API index](API-INDEX.md)
+   when navigation or workflow changes. Link to generated schemas where
+   practical. Keep multi-step walkthroughs in the feature guide.
+3. Document required and optional inputs, defaults, outputs, role and resource
+   permissions, side effects, stable business errors, and relevant replay,
+   revision, pagination, or concurrency behavior.
+4. Add or update a synthetic example where it clarifies integration. Use the
+   actual envelope, field names, wire values, and status codes.
+5. Fetch the generated specification from Hospital and compare it with the
+   actual routes and runtime contract. Check schema and response references,
+   links, and examples. Correct stale guidance and record any check that
+   could not run.
+
 ## Mandatory Final Self-Review
 
 Before completing any coding task, inspect every Java file created or modified.

@@ -1,5 +1,7 @@
 # P03 reception and assigned encounter workflow
 
+This guide covers legacy one-room queues and encounter detail. For managed
+visits, use [room queues and visit progress](API11-MANAGED-ROOM-CARE.md).
 The synthetic single-clinic workflow uses the existing five-role JWT
 contract and the configurable Asia/Ho_Chi_Minh clinic timezone.
 
@@ -49,8 +51,9 @@ The detail and queue summaries contain the encounter UUID and number, patient
 UUID and display name, assigned doctor UUID and display name when present,
 status, and relevant workflow timestamps. Arrival time is derived from the
 first committed arrived history event. Only STAFF detail reads of cancelled
-visits include the cancellation reason. Clinical content and patient contacts
-are excluded. All successful reads send Cache-Control: no-store.
+visits include the cancellation reason. Assigned DOCTOR detail can include
+the stored `clinicalConclusion`. Patient contacts are omitted. All successful
+reads send `Cache-Control: no-store`.
 
 Inactive patient records are excluded. An unassigned doctor receives the
 same 404 as a missing encounter. A doctor must have an active linked profile

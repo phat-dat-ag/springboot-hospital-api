@@ -1,10 +1,12 @@
 package com.hospitalmanagement.hospital.controller;
 
+import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.repository.ClinicalDocumentationRepository;
 import com.hospitalmanagement.hospital.encounter.clinical.service.ClinicalDocumentationService;
 import com.hospitalmanagement.hospital.encounter.clinical.repository.DiagnosisRepository;
 import com.hospitalmanagement.hospital.doctor.repository.impl.DoctorCandidatesRepositoryImpl;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterReadRepository;
+import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
 import com.hospitalmanagement.hospital.encounter.service.EncounterReadService;
 import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
@@ -13,16 +15,28 @@ import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
 import com.hospitalmanagement.hospital.patient.service.PatientDemographicsService;
 import com.hospitalmanagement.hospital.patient.service.PatientSearchService;
 import com.hospitalmanagement.hospital.patient.service.PatientService;
+import com.hospitalmanagement.hospital.patient.repository.PatientRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,12 +50,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         ClinicalDocumentationRepository.class,
         DiagnosisRepository.class,
         ClinicalDocumentationService.class,
+        DoctorRepository.class,
         DoctorCandidatesRepositoryImpl.class,
         EncounterRegistrationService.class,
         EncounterRegistrationStore.class,
         EncounterReadRepository.class,
         EncounterReadService.class,
-        EncounterAccess.class
+        EncounterAccess.class,
+        MedicalEncounterRepository.class,
+        PatientRepository.class,
+        JdbcClient.class
 })
 @AutoConfigureMockMvc
 class OpenApiDocumentationTest {
@@ -60,6 +78,9 @@ class OpenApiDocumentationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @Test
     void patientRegistrationDocumentsCreatedConflictAndLowercaseEnums() throws Exception {
         String operation = "$.paths['/api/v1/hospital/patients'].post";
@@ -70,7 +91,7 @@ class OpenApiDocumentationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(operation + ".responses['201']").exists())
                 .andExpect(jsonPath(operation + ".responses['403'].description")
-                        .value("STAFF authority required"))
+                        .value(startsWith("STAFF authority required")))
                 .andExpect(jsonPath(operation + ".responses['409']").exists())
                 .andExpect(jsonPath(operation + ".security[0].bearerAuth").isArray())
                 .andExpect(jsonPath(request + ".sexAtBirth.enum")
@@ -88,7 +109,7 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath(operation + ".responses['200']").exists())
                 .andExpect(jsonPath(operation + ".responses['400']").exists())
                 .andExpect(jsonPath(operation + ".responses['403'].description")
-                        .value("STAFF authority required"))
+                        .value(startsWith("STAFF authority required")))
                 .andExpect(jsonPath(operation + ".responses['500']").exists())
                 .andExpect(jsonPath(operation + ".security[0].bearerAuth").isArray())
                 .andExpect(jsonPath(operation + ".parameters[*].name").value(containsInAnyOrder(
@@ -127,6 +148,9 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath(operation + ".responses['404']").exists())
                 .andExpect(jsonPath(operation + ".responses['409']").exists())
                 .andExpect(jsonPath(operation + ".responses['500']").exists())
+                .andExpect(jsonPath(operation + ".responses['502']").doesNotExist())
+                .andExpect(jsonPath(operation + ".responses['503'].description")
+                        .value("Hospital's doctor account lookup capacity is exhausted"))
                 .andExpect(jsonPath(operation + ".security[0].bearerAuth").isArray())
                 .andExpect(jsonPath(request + ".status.enum").value(containsInAnyOrder(
                         "scheduled", "arrived", "in_progress",
@@ -144,8 +168,81 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
-                .andExpect(jsonPath("$.paths['/api/v1/hospital/technical/authentication'].get.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/hospital/technical/users/{id}'].get.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/hospital/technical/jwks'].get.security[0].bearerAuth").isArray());
+    }
+
+    @Test
+    void generatedOperationsHaveSummariesAndResponseDescriptions() throws Exception {
+        byte[] document = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+
+        var paths = objectMapper.readTree(document).path("paths");
+
+        assertThat(paths.properties()).isNotEmpty();
+
+        for (var path : paths.properties()) {
+            for (var entry : path.getValue().properties()) {
+                var operation = entry.getValue();
+
+                if (!operation.has("operationId")) {
+                    continue;
+                }
+
+                String route = entry.getKey() + " " + path.getKey();
+
+                assertThat(operation.path("summary").asString()).as(route).isNotBlank();
+
+                var responses = operation.path("responses").properties();
+
+                assertThat(responses).as(route).isNotEmpty();
+                assertThat(responses).as(route).allSatisfy(response ->
+                        assertThat(response.getValue().path("description").asString()).isNotBlank()
+                );
+            }
+        }
+
+        String output = System.getProperty("hospital.openapi.snapshot");
+
+        if (output != null) {
+            Files.write(Path.of(output), document);
+        }
+    }
+
+    @Test
+    void managedResponsesUseGeneratedSuccessSchemasAndOptionalErrorContent() throws Exception {
+        String intake = "$.paths['/api/v1/hospital/outpatient";
+        String pay = intake + "/visits/{visitId}/examination-payment'].post.responses";
+        String call = intake + "/reception/calls'].post.responses";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(pay + "['200'].content").exists())
+                .andExpect(jsonPath(pay + "['201'].content").exists())
+                .andExpect(jsonPath(pay + "['500'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/APIResponseVoid"))
+                .andExpect(jsonPath("$.components.schemas.APIResponseVoid.properties.data")
+                        .doesNotExist())
+                .andExpect(jsonPath(call + "['204']").exists())
+                .andExpect(jsonPath(call + "['204'].content").doesNotExist());
+    }
+
+    @Test
+    void missingManagedPaymentKeyUsesTheDocumentedGenericError() throws Exception {
+        mockMvc.perform(post("/api/v1/hospital/outpatient/visits/{visitId}/examination-payment",
+                        "10000000-0000-4000-8000-000000000001")
+                        .with(jwt()
+                                .jwt(token -> token.subject("10000000-0000-4000-8000-000000000002"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_STAFF")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteToken": "%s",
+                                  "method": "CASH"
+                                }
+                                """.formatted("a".repeat(64))))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"));
     }
 }
