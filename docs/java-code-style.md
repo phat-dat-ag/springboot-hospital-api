@@ -619,14 +619,19 @@ Prefer readable vertical structure over minimizing the number of lines. However:
 
 ## R20 — Deliberate Visibility
 
-Use the narrowest access that supports the intended callers, framework
-construction, and proxies. In non-entity code, use `private` for class-only
-members and choose visibility deliberately for types, constructors and methods.
-See R21 for Lombok-managed JPA entity fields. Use
-`protected` for a JPA no-argument constructor when the entity's callers
-allow it. Preserve an existing public constructor when callers rely on it.
-Omit the modifier for deliberate package access, including internal Spring
-implementations, package-scoped fixtures, and ordinary JUnit test methods.
+Declare visibility explicitly on handwritten methods and constructors and
+on fields outside the JPA convention in R21. Use `private` for class-only
+helpers and fields. Use `public` for intended service, repository, and store
+operations called by collaborators, including callers in the same package.
+Choose `protected` for an inheritance contract, such as a fixture member
+used by subclasses or a JPA constructor that supports proxies. Make the
+signature types accessible to the method's intended callers. Expose only
+the types those callers need.
+
+Retain package access only for a documented boundary or framework
+convention. Document the reason next to the declaration or for the group
+in the style guide. Check Spring factory methods, transaction and security
+proxies, and reflection-based discovery before changing visibility.
 Interface members, record components, enum constructors, parameters, and
 local variables follow Java's visibility rules. Avoid redundant modifiers.
 
@@ -635,11 +640,29 @@ local variables follow Java's visibility rules. Avoid redundant modifiers.
 class AncillaryWorkService {
     private final AncillaryOrderStore orderStore;
 
-    AncillaryWorkService(AncillaryOrderStore orderStore) {
+    public AncillaryWorkService(AncillaryOrderStore orderStore) {
         this.orderStore = orderStore;
     }
 }
 ```
+
+Current package-access exceptions in Hospital are:
+
+- Spring bean factories in `MetricsConfiguration`,
+  `MetricsEndpointConfiguration`, `TracingConfiguration`, and nested test
+  configurations are container entry points. Their package access keeps
+  them out of the application-facing Java API and supports Spring proxying.
+- `IntakeDtos` keeps its enum-to-database conversions and reception category
+  compatibility check within intake. `AncillaryOrderStore.instant` is a
+  shared JDBC mapping helper within ancillary persistence.
+- `InternalSigningKeyProvider.getActiveSigningKey` and its `SigningKey`
+  record are limited to the internal JWT signing package because they expose
+  private signing material. The three-argument `InternalJwtTokenService`
+  constructor is the package's test seam for a deterministic signing clock.
+- JUnit test and lifecycle methods, parameter sources, and `@TempDir` fields
+  follow the test framework's package-access convention. Test-only MVC
+  probes and `@DynamicPropertySource` callbacks are framework entry points
+  kept inside their test fixtures.
 
 ## R21 — JPA Entity Field Annotations
 
@@ -710,8 +733,8 @@ business capability. Split into narrower layers when several classes justify
 the boundary. For example, outpatient intake, room care, and ancillary work
 have separate capability packages. Shared visit locking, ticket transitions,
 cashier assignment checks, and audit operations have explicit owners.
-Keep internal implementation methods package-private and expose only the
-operations other capabilities actually need. Keep tests with their feature
+Keep class-only helpers private and preserve documented package boundaries.
+Expose deliberate collaborator operations as described in R20. Keep tests with their feature
 where practical. Cross-capability integration tests may live with the shared
 workflow fixture.
 

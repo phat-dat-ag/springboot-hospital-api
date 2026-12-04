@@ -35,13 +35,13 @@ class UserIntegrationControllerTest {
     private static final String PATH = "/api/v1/hospital/technical/users/" + ID;
 
     @Autowired
-    MockMvc mvc;
+    private MockMvc mvc;
 
     @MockitoBean
-    UserIntegrationServiceImpl userIntegrationServiceImpl;
+    private UserIntegrationServiceImpl userIntegrationServiceImpl;
 
     @MockitoBean
-    JwtDecoder decoder;
+    private JwtDecoder decoder;
 
     @Test
     void retainsExistingAuthenticationAndRoleRules() throws Exception {

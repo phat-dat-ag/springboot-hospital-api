@@ -70,7 +70,7 @@ public class ExaminationPricing {
         return rate;
     }
 
-    Quote quote(
+    public Quote quote(
             VisitState visit,
             List<UUID> roomIds,
             LocalDate date,

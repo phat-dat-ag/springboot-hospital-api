@@ -33,13 +33,13 @@ class AncillaryAccess {
     private final AncillaryFinanceStore ancillaryFinanceStore;
     private final Clock clinicClock;
 
-    UUID doctor(UUID actor, JwtAuthenticationToken authentication) {
+    public UUID doctor(UUID actor, JwtAuthenticationToken authentication) {
         EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
 
         return encounterAccess.requireActiveDoctor(actor);
     }
 
-    RoomProgress assignedRoom(
+    public RoomProgress assignedRoom(
             UUID encounter,
             UUID doctor,
             UUID actor, boolean write
@@ -68,7 +68,7 @@ class AncillaryAccess {
         return current;
     }
 
-    OrderState scopedOrder(
+    public OrderState scopedOrder(
             UUID order,
             UUID service,
             UUID actor,
@@ -91,7 +91,7 @@ class AncillaryAccess {
         return requireOrder(order);
     }
 
-    PaidVisit lockPaid(UUID visit, boolean write) {
+    private PaidVisit lockPaid(UUID visit, boolean write) {
         outpatientVisitRepository.lockVisit(visit, write);
         PaidVisit paid = ancillaryFinanceStore.paidVisit(visit)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
@@ -109,13 +109,13 @@ class AncillaryAccess {
         return paid;
     }
 
-    boolean requireGrant(UUID service, UUID actor, boolean verify, boolean lock) {
+    public boolean requireGrant(UUID service, UUID actor, boolean verify, boolean lock) {
         return ancillaryOrderStore.grant(service, actor, lock)
                 .filter(canVerify -> !verify || canVerify)
                 .orElseThrow(() -> new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED));
     }
 
-    OrderState requireOrder(UUID id) {
+    public OrderState requireOrder(UUID id) {
         return ancillaryOrderStore.find(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }

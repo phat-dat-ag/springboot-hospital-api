@@ -25,7 +25,7 @@ import java.util.UUID;
 public class IntakeStore {
     private final JdbcClient jdbc;
 
-    List<Room> listRooms(UUID after, int limit) {
+    public List<Room> listRooms(UUID after, int limit) {
         return jdbc.sql("""
                         SELECT id, code, name FROM outpatient_rooms
                         WHERE is_active AND (CAST(:after AS uuid) IS NULL OR id > :after)
@@ -37,7 +37,7 @@ public class IntakeStore {
                 .list();
     }
 
-    boolean areRoomsAvailable(List<UUID> roomIds) {
+    public boolean areRoomsAvailable(List<UUID> roomIds) {
         return jdbc.sql("""
                         SELECT id FROM outpatient_rooms WHERE id IN (:rooms) AND is_active
                         ORDER BY id FOR SHARE
@@ -48,7 +48,7 @@ public class IntakeStore {
                 .size() == roomIds.size();
     }
 
-    List<VisitRoom> findRooms(UUID visitId) {
+    public List<VisitRoom> findRooms(UUID visitId) {
         return jdbc.sql("""
                         SELECT e.id AS encounter_id, r.id, r.code, r.name, e.examination_price_vnd,
                                t.id AS ticket_id, t.ticket_number, t.status, c.clinic_date
@@ -71,7 +71,7 @@ public class IntakeStore {
                 .list();
     }
 
-    void insertVisit(VisitState visit) {
+    public void insertVisit(VisitState visit) {
         jdbc.sql("""
                         INSERT INTO outpatient_visits(
                             id, patient_id, payment_category, registration_date,
@@ -87,7 +87,7 @@ public class IntakeStore {
                 .update();
     }
 
-    void insertRoom(
+    public void insertRoom(
             VisitState visit,
             UUID room,
             Quote quote,
@@ -125,7 +125,7 @@ public class IntakeStore {
                 .update();
     }
 
-    void applyQuote(UUID visit, Quote quote, LocalDate date) {
+    public void applyQuote(UUID visit, Quote quote, LocalDate date) {
         jdbc.sql("""
                         UPDATE medical_encounters
                         SET examination_rate_id = :rate, examination_price_vnd = :price,
@@ -139,7 +139,7 @@ public class IntakeStore {
                 .update();
     }
 
-    Optional<PostedPayment> findPayment(UUID visit) {
+    public Optional<PostedPayment> findPayment(UUID visit) {
         return jdbc.sql("""
                         SELECT id, amount_vnd, posted_at, examination_payment_method,
                                examination_quote_token
@@ -152,7 +152,7 @@ public class IntakeStore {
                 .optional();
     }
 
-    Optional<UUID> findRequestMovement(UUID actor, String key) {
+    public Optional<UUID> findRequestMovement(UUID actor, String key) {
         return jdbc.sql("""
                         SELECT id FROM outpatient_money_movements
                         WHERE actor_user_id = :actor AND request_key = :key
@@ -163,7 +163,7 @@ public class IntakeStore {
                 .optional();
     }
 
-    void postPayment(
+    public void postPayment(
             UUID id,
             UUID visit,
             UUID actor,
@@ -200,7 +200,7 @@ public class IntakeStore {
                 .update();
     }
 
-    void issueRoomTicket(UUID visit, VisitRoom room, LocalDate date, UUID actor) {
+    public void issueRoomTicket(UUID visit, VisitRoom room, LocalDate date, UUID actor) {
         jdbc.sql("""
                         SELECT id FROM issue_outpatient_ticket(
                             :ticket, :date, NULL, :visit, :encounter, :room, :actor
@@ -242,7 +242,7 @@ public class IntakeStore {
         );
     }
 
-    record PostedPayment(
+    public record PostedPayment(
             Payment payment,
             String quoteToken
     ) {

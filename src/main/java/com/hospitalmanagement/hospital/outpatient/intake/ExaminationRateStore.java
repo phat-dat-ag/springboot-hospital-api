@@ -18,7 +18,7 @@ import java.util.UUID;
 public class ExaminationRateStore {
     private final JdbcClient jdbc;
 
-    List<Rate> effectiveRates(PaymentCategory category, LocalDate date, boolean lock) {
+    public List<Rate> effectiveRates(PaymentCategory category, LocalDate date, boolean lock) {
         String lockingClause = lock ? " FOR SHARE" : "";
 
         return jdbc.sql("""
@@ -38,7 +38,7 @@ public class ExaminationRateStore {
                 .list();
     }
 
-    Optional<RatePeriod> latestPeriod(PaymentCategory category) {
+    public Optional<RatePeriod> latestPeriod(PaymentCategory category) {
         return jdbc.sql("""
                         SELECT id, lower(effective_dates) AS starts, upper(effective_dates) AS ends
                         FROM examination_rates WHERE payment_category = :category
@@ -53,7 +53,7 @@ public class ExaminationRateStore {
                 .optional();
     }
 
-    void closePeriod(UUID id, LocalDate end) {
+    public void closePeriod(UUID id, LocalDate end) {
         jdbc.sql("""
                         UPDATE examination_rates
                         SET effective_dates = daterange(lower(effective_dates), :end, '[)')
@@ -64,7 +64,7 @@ public class ExaminationRateStore {
                 .update();
     }
 
-    Rate insert(ScheduleRate request, UUID actor) {
+    public Rate insert(ScheduleRate request, UUID actor) {
         UUID id = jdbc.sql("""
                         INSERT INTO examination_rates(
                             payment_category, effective_dates, unit_price_vnd, recorded_by_user_id
@@ -87,7 +87,7 @@ public class ExaminationRateStore {
         );
     }
 
-    record RatePeriod(
+    public record RatePeriod(
         UUID id,
         LocalDate start,
         LocalDate end

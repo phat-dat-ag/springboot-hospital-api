@@ -39,7 +39,7 @@ public class RoomCareStore {
 
     private final JdbcClient jdbc;
 
-    boolean isOperator(UUID room, UUID actor, boolean lock) {
+    public boolean isOperator(UUID room, UUID actor, boolean lock) {
         return jdbc.sql("""
                         SELECT id FROM outpatient_room_operator_assignments
                         WHERE room_id = :room AND staff_user_id = :actor AND ended_at IS NULL
@@ -51,7 +51,7 @@ public class RoomCareStore {
                 .isPresent();
     }
 
-    boolean canReadAsOperator(UUID visit, UUID actor) {
+    public boolean canReadAsOperator(UUID visit, UUID actor) {
         return jdbc.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM medical_encounters e
@@ -78,7 +78,7 @@ public class RoomCareStore {
                 .single();
     }
 
-    Optional<RoomState> findEncounter(UUID id, boolean lock) {
+    public Optional<RoomState> findEncounter(UUID id, boolean lock) {
         String lockingClause = lock ? " FOR UPDATE OF e, t" : "";
 
         return jdbc.sql(PAID_ROOMS + " AND e.id = :id" + lockingClause)
@@ -87,7 +87,7 @@ public class RoomCareStore {
                 .optional();
     }
 
-    Optional<RoomState> findTicket(UUID room, UUID id) {
+    public Optional<RoomState> findTicket(UUID room, UUID id) {
         return jdbc.sql(PAID_ROOMS + " AND r.id = :room AND t.id = :id")
                 .param("room", room)
                 .param("id", id)
@@ -95,14 +95,14 @@ public class RoomCareStore {
                 .optional();
     }
 
-    List<RoomProgress> progress(UUID visit) {
+    public List<RoomProgress> progress(UUID visit) {
         return jdbc.sql(PAID_ROOMS + " AND e.visit_id = :visit ORDER BY r.code, r.id")
                 .param("visit", visit)
                 .query((row, index) -> state(row).progress())
                 .list();
     }
 
-    List<RoomTicket> activeTickets(UUID room, LocalDate date, long after, int limit) {
+    public List<RoomTicket> activeTickets(UUID room, LocalDate date, long after, int limit) {
         return jdbc.sql(PAID_ROOMS + """
                         AND r.id = :room AND c.clinic_date = :date AND t.ticket_number > :after
                         AND t.status IN ('waiting', 'missed', 'serving')
@@ -116,14 +116,14 @@ public class RoomCareStore {
                 .list();
     }
 
-    Optional<RoomTicket> current(UUID room) {
+    public Optional<RoomTicket> current(UUID room) {
         return jdbc.sql(PAID_ROOMS + " AND r.id = :room AND t.status = 'serving'")
                 .param("room", room)
                 .query((row, index) -> ticket(row))
                 .optional();
     }
 
-    boolean isOccupied(UUID room) {
+    public boolean isOccupied(UUID room) {
         return jdbc.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM outpatient_tickets
@@ -135,7 +135,7 @@ public class RoomCareStore {
                 .single();
     }
 
-    boolean hasOtherActiveCare(UUID visit, UUID encounter) {
+    public boolean hasOtherActiveCare(UUID visit, UUID encounter) {
         return jdbc.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM medical_encounters
@@ -149,7 +149,7 @@ public class RoomCareStore {
                 .single();
     }
 
-    Optional<RoomState> next(UUID room, LocalDate date) {
+    public Optional<RoomState> next(UUID room, LocalDate date) {
         return jdbc.sql(PAID_ROOMS + """
                         AND r.id = :room AND c.clinic_date = :date
                         AND t.status = 'waiting' AND e.status = 'scheduled'
@@ -161,7 +161,7 @@ public class RoomCareStore {
                 .optional();
     }
 
-    Optional<RoomCall> findCall(UUID id) {
+    public Optional<RoomCall> findCall(UUID id) {
         return jdbc.sql("""
                         SELECT ticket_id, actor_user_id FROM outpatient_room_calls
                         WHERE request_id = :id
@@ -174,7 +174,7 @@ public class RoomCareStore {
                 .optional();
     }
 
-    void recordCall(UUID requestId, UUID ticket, UUID actor) {
+    public void recordCall(UUID requestId, UUID ticket, UUID actor) {
         jdbc.sql("""
                         INSERT INTO outpatient_room_calls(request_id, ticket_id, actor_user_id)
                         VALUES (:request, :ticket, :actor)
@@ -185,7 +185,7 @@ public class RoomCareStore {
                 .update();
     }
 
-    void assignDoctor(RoomState state, UUID doctor, UUID actor) {
+    public void assignDoctor(RoomState state, UUID doctor, UUID actor) {
         jdbc.sql("UPDATE medical_encounters SET doctor_id = :doctor WHERE id = :id")
                 .param("doctor", doctor)
                 .param("id", state.progress().encounterId())
@@ -207,7 +207,7 @@ public class RoomCareStore {
                 .update();
     }
 
-    void recordAttendingStaff(RoomState state, UUID actor) {
+    public void recordAttendingStaff(RoomState state, UUID actor) {
         jdbc.sql("""
                         INSERT INTO outpatient_room_staff_assignments(
                             encounter_id, visit_id, room_id, staff_user_id, assigned_by_user_id
@@ -222,7 +222,7 @@ public class RoomCareStore {
                 .update();
     }
 
-    void changeStatus(RoomState state, String target, UUID actor, String reason) {
+    public void changeStatus(RoomState state, String target, UUID actor, String reason) {
         OffsetDateTime occurredAt = jdbc.sql("""
                         UPDATE medical_encounters
                         SET status = :target,
@@ -261,7 +261,7 @@ public class RoomCareStore {
                 .update();
     }
 
-    List<UUID> unresolved(UUID encounter, boolean requiredOnly) {
+    public List<UUID> unresolved(UUID encounter, boolean requiredOnly) {
         return jdbc.sql("""
                         SELECT o.id FROM ancillary_orders o
                         WHERE ordering_encounter_id = :encounter AND (NOT :required OR is_required)
@@ -325,14 +325,14 @@ public class RoomCareStore {
         return value == null ? null : value.toInstant();
     }
 
-    record RoomState(
+    public record RoomState(
         RoomProgress progress,
         UUID patientId,
         String conclusion
     ) {
     }
 
-    record RoomCall(
+    public record RoomCall(
         UUID ticketId,
         UUID actor
     ) {

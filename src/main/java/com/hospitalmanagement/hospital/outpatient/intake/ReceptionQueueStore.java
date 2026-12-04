@@ -31,7 +31,7 @@ public class ReceptionQueueStore {
     private final JdbcClient jdbc;
     private final OutpatientTicketRepository outpatientTicketRepository;
 
-    Optional<TicketState> find(UUID id, boolean lock) {
+    public Optional<TicketState> find(UUID id, boolean lock) {
         String lockingClause = lock ? " FOR UPDATE OF t" : "";
 
         return jdbc.sql(TICKET_QUERY + " AND t.id = :id" + lockingClause)
@@ -40,7 +40,7 @@ public class ReceptionQueueStore {
                 .optional();
     }
 
-    boolean wasIssuedBy(UUID id, UUID actor) {
+    public boolean wasIssuedBy(UUID id, UUID actor) {
         return jdbc.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM outpatient_ticket_events
@@ -53,7 +53,7 @@ public class ReceptionQueueStore {
                 .single();
     }
 
-    void issue(UUID id, ReceptionQueue queue, LocalDate date, UUID actor) {
+    public void issue(UUID id, ReceptionQueue queue, LocalDate date, UUID actor) {
         jdbc.sql("""
                         SELECT id FROM issue_outpatient_ticket(
                             :id, :date, :queue, NULL, NULL, NULL, :actor
@@ -67,7 +67,7 @@ public class ReceptionQueueStore {
                 .single();
     }
 
-    List<Ticket> list(ReceptionQueue queue, LocalDate date, long after, int limit) {
+    public List<Ticket> list(ReceptionQueue queue, LocalDate date, long after, int limit) {
         return jdbc.sql(TICKET_QUERY + """
                         AND c.reception_queue = :queue AND c.clinic_date = :date
                         AND t.status IN ('waiting', 'serving', 'missed')
@@ -82,7 +82,7 @@ public class ReceptionQueueStore {
                 .list();
     }
 
-    Optional<Call> findCall(UUID requestId) {
+    public Optional<Call> findCall(UUID requestId) {
         return jdbc.sql("""
                         SELECT ticket_id, actor_user_id FROM outpatient_reception_calls
                         WHERE request_id = :id
@@ -95,7 +95,7 @@ public class ReceptionQueueStore {
                 .optional();
     }
 
-    Optional<UUID> lockNext(ReceptionQueue queue, LocalDate date) {
+    public Optional<UUID> lockNext(ReceptionQueue queue, LocalDate date) {
         return jdbc.sql("""
                         SELECT t.id FROM outpatient_tickets t
                         JOIN outpatient_queue_counters c ON c.id = t.counter_id
@@ -109,7 +109,7 @@ public class ReceptionQueueStore {
                 .optional();
     }
 
-    void recordCall(UUID requestId, UUID ticketId, UUID actor) {
+    public void recordCall(UUID requestId, UUID ticketId, UUID actor) {
         outpatientTicketRepository.transition(ticketId, "serving", actor, null);
 
         jdbc.sql("""
@@ -122,7 +122,7 @@ public class ReceptionQueueStore {
                 .update();
     }
 
-    boolean isServing(UUID actor) {
+    public boolean isServing(UUID actor) {
         return jdbc.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM outpatient_tickets
@@ -135,7 +135,7 @@ public class ReceptionQueueStore {
                 .single();
     }
 
-    void linkVisit(UUID id, UUID visitId, UUID actor) {
+    public void linkVisit(UUID id, UUID visitId, UUID actor) {
         jdbc.sql("""
                         UPDATE outpatient_tickets
                         SET visit_id = :visit, changed_by_user_id = :actor,
@@ -166,7 +166,7 @@ public class ReceptionQueueStore {
         );
     }
 
-    record TicketState(
+    public record TicketState(
             Ticket ticket,
             UUID visitId,
             UUID changedBy,
@@ -174,7 +174,7 @@ public class ReceptionQueueStore {
     ) {
     }
 
-    record Call(
+    public record Call(
             UUID ticketId,
             UUID actor
     ) {

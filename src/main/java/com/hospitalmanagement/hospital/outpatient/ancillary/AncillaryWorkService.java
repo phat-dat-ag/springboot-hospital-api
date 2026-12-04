@@ -45,12 +45,16 @@ class AncillaryWorkService {
     ) {
         UUID actor = EncounterAccess.actorId(authentication);
         UUID doctor = ancillaryAccess.doctor(actor, authentication);
+
         outpatientRequestLocks.lockRequest("ancillary-order", actor + ":" + key);
+
         var room = ancillaryAccess.assignedRoom(encounter, doctor, actor, true);
+
         UUID visit = room.ticket().visitId();
         String clinical = requiredText(request.clinicalRequest());
 
         var previous = ancillaryOrderStore.findRequest(actor, key);
+
         if (previous.isPresent()) {
             WorkItem original = previous.get().item();
 
@@ -74,15 +78,19 @@ class AncillaryWorkService {
         var service = ancillaryOrderStore.findService(request.serviceId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.ANCILLARY_SERVICE_UNAVAILABLE));
         var paid = ancillaryFinanceStore.paidVisit(visit).orElseThrow();
+
         Long estimate = service.estimatedBhytPatientPayVnd();
+
         if ("service".equals(paid.category())) {
             estimate = service.priceVnd();
         }
 
         var command = new CreateOrder(request.serviceId(), clinical, request.required());
+
         UUID id = ancillaryOrderStore.create(visit, encounter, doctor, actor, key, command, service, estimate);
         OrderState created = ancillaryAccess.requireOrder(id);
         event(created, actor, "create", "ancillary_order_created", null);
+
         return new OutpatientWriteResult<>(created.item(), false);
     }
 
@@ -95,18 +103,32 @@ class AncillaryWorkService {
     ) {
         UUID actor = EncounterAccess.actorId(authentication);
         UUID doctor = ancillaryAccess.doctor(actor, authentication);
+
         ancillaryAccess.assignedRoom(encounter, doctor, actor, false);
 
         var rows = ancillaryOrderStore.forRoom(encounter, after, size);
-        rows.forEach(row -> ancillaryOrderStore.auditRead(row, actor, "ancillary_room_orders"));
+
+        rows.forEach(row -> ancillaryOrderStore.auditRead(
+                row,
+                actor,
+                "ancillary_room_orders"
+        ));
+
         return rows.stream().map(OrderState::item).toList();
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public List<WorkItem> worklist(UUID service, UUID actor, UUID after, int size) {
         ancillaryAccess.requireGrant(service, actor, false, true);
+
         var rows = ancillaryOrderStore.worklist(service, after, size);
-        rows.forEach(row -> ancillaryOrderStore.auditRead(row, actor, "ancillary_service_worklist"));
+
+        rows.forEach(row -> ancillaryOrderStore.auditRead(
+                row,
+                actor,
+                "ancillary_service_worklist"
+        ));
+
         return rows.stream().map(OrderState::item).toList();
     }
 
@@ -119,8 +141,11 @@ class AncillaryWorkService {
     ) {
         UUID actor = EncounterAccess.actorId(authentication);
         UUID doctor = ancillaryAccess.doctor(actor, authentication);
+
         ancillaryAccess.assignedRoom(encounter, doctor, actor, true);
+
         var state = ancillaryAccess.requireOrder(order);
+
         if (!state.order().encounterId().equals(encounter)) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -134,7 +159,9 @@ class AncillaryWorkService {
         String cleanReason = requiredText(reason);
         ancillaryOrderStore.changeStatus(order, "cancelled", actor, cleanReason);
         var cancelled = ancillaryAccess.requireOrder(order);
+
         event(cancelled, actor, "cancel", "ancillary_order_cancelled", cleanReason);
+
         return cancelled.item();
     }
 
@@ -142,20 +169,26 @@ class AncillaryWorkService {
     public WorkItem start(UUID service, UUID order, UUID actor) {
         var state = ancillaryAccess.scopedOrder(order, service, actor, true, false);
         requireApproved(state);
+
         if (!"ordered".equals(state.order().status())) {
             throw new BusinessException(ErrorCode.ANCILLARY_ORDER_STATE);
         }
 
         ancillaryOrderStore.changeStatus(order, "in_progress", actor, null);
+
         var started = ancillaryAccess.requireOrder(order);
+
         event(started, actor, "update", "ancillary_work_started", null);
+
         return started.item();
     }
 
     @Transactional
     public WorkItem perform(UUID service, UUID order, UUID actor) {
         var state = ancillaryAccess.scopedOrder(order, service, actor, true, false);
+
         requireApproved(state);
+
         if (!actor.equals(state.performerId())) {
             throw new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED);
         }
@@ -169,8 +202,11 @@ class AncillaryWorkService {
         }
 
         ancillaryFinanceStore.perform(state, actor);
+
         var performed = ancillaryAccess.requireOrder(order);
+
         event(performed, actor, "update", "ancillary_work_performed", "performance_recorded");
+
         return performed.item();
     }
 
@@ -185,13 +221,15 @@ class AncillaryWorkService {
     private void event(OrderState state, UUID actor, String operation, String code, String reason) {
         UUID order = state.order().id();
         UUID audit = ancillaryOrderStore.audit(state.patientId(), actor, order, operation, code);
+
         ancillaryOrderStore.event(order, state.order().status(), actor, reason, audit);
     }
 
-    static String requiredText(String value) {
+    public static String requiredText(String value) {
         if (value == null || value.isBlank() || value.indexOf(0) >= 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
+
         return value.strip();
     }
 }

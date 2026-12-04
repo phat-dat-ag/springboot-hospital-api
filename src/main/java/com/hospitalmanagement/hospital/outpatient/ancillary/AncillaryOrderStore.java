@@ -41,7 +41,7 @@ public class AncillaryOrderStore {
 
     private final JdbcClient jdbc;
 
-    List<CatalogService> catalog(UUID after, int limit) {
+    public List<CatalogService> catalog(UUID after, int limit) {
         return jdbc.sql("""
                         SELECT id, code, name, service_kind, price_vnd,
                                estimated_bhyt_patient_pay_vnd
@@ -55,7 +55,7 @@ public class AncillaryOrderStore {
                 .list();
     }
 
-    Optional<CatalogService> findService(UUID id) {
+    public Optional<CatalogService> findService(UUID id) {
         return jdbc.sql("""
                         SELECT id, code, name, service_kind, price_vnd,
                                estimated_bhyt_patient_pay_vnd
@@ -68,14 +68,14 @@ public class AncillaryOrderStore {
                 .optional();
     }
 
-    Optional<OrderState> find(UUID id) {
+    public Optional<OrderState> find(UUID id) {
         return jdbc.sql(ORDER_QUERY + " AND o.id = :id")
                 .param("id", id)
                 .query((row, index) -> state(row))
                 .optional();
     }
 
-    Optional<OrderState> findRequest(UUID actor, String key) {
+    public Optional<OrderState> findRequest(UUID actor, String key) {
         return jdbc.sql(ORDER_QUERY + """
                         AND o.ordered_by_user_id = :actor AND o.order_request_key = :key
                         """)
@@ -85,7 +85,7 @@ public class AncillaryOrderStore {
                 .optional();
     }
 
-    List<OrderState> forRoom(UUID encounter, UUID after, int limit) {
+    public List<OrderState> forRoom(UUID encounter, UUID after, int limit) {
         return jdbc.sql(ORDER_QUERY + """
                         AND o.ordering_encounter_id = :encounter
                         AND (CAST(:after AS uuid) IS NULL OR o.id > :after)
@@ -98,7 +98,7 @@ public class AncillaryOrderStore {
                 .list();
     }
 
-    List<Order> forVisit(UUID visit, UUID after, int limit) {
+    public List<Order> forVisit(UUID visit, UUID after, int limit) {
         return jdbc.sql(ORDER_QUERY + """
                         AND o.visit_id = :visit AND (CAST(:after AS uuid) IS NULL OR o.id > :after)
                         ORDER BY o.id LIMIT :limit
@@ -110,7 +110,7 @@ public class AncillaryOrderStore {
                 .list();
     }
 
-    List<OrderState> worklist(UUID service, UUID after, int limit) {
+    public List<OrderState> worklist(UUID service, UUID after, int limit) {
         return jdbc.sql(ORDER_QUERY + """
                         AND o.service_id = :service AND o.status IN ('ordered', 'in_progress')
                         AND (CAST(:after AS uuid) IS NULL OR o.id > :after)
@@ -123,7 +123,7 @@ public class AncillaryOrderStore {
                 .list();
     }
 
-    Optional<Boolean> grant(UUID service, UUID actor, boolean lock) {
+    public Optional<Boolean> grant(UUID service, UUID actor, boolean lock) {
         return jdbc.sql("""
                         SELECT can_verify FROM ancillary_staff_assignments
                         WHERE service_id = :service AND staff_user_id = :actor AND ended_at IS NULL
@@ -134,7 +134,7 @@ public class AncillaryOrderStore {
                 .optional();
     }
 
-    UUID create(
+    public UUID create(
             UUID visit,
             UUID encounter,
             UUID doctor,
@@ -168,7 +168,7 @@ public class AncillaryOrderStore {
                 .single();
     }
 
-    void changeStatus(UUID id, String target, UUID actor, String reason) {
+    public void changeStatus(UUID id, String target, UUID actor, String reason) {
         jdbc.sql("""
                         UPDATE ancillary_orders SET status = :target,
                             performer_user_id = CASE WHEN :target = 'in_progress'
@@ -185,7 +185,7 @@ public class AncillaryOrderStore {
                 .update();
     }
 
-    void event(UUID order, String status, UUID actor, String reason, UUID audit) {
+    public void event(UUID order, String status, UUID actor, String reason, UUID audit) {
         jdbc.sql("""
                         INSERT INTO ancillary_order_events(
                             order_id, status, actor_user_id, reason, audit_id
@@ -199,7 +199,7 @@ public class AncillaryOrderStore {
                 .update();
     }
 
-    UUID audit(UUID patient, UUID actor, UUID order, String operation, String reason) {
+    public UUID audit(UUID patient, UUID actor, UUID order, String operation, String reason) {
         return jdbc.sql("""
                         INSERT INTO clinical_audit_logs(
                             patient_id, actor_user_id, actor_type, operation,
@@ -217,11 +217,11 @@ public class AncillaryOrderStore {
                 .single();
     }
 
-    void auditRead(OrderState order, UUID actor, String purpose) {
+    public void auditRead(OrderState order, UUID actor, String purpose) {
         auditRead(order.patientId(), actor, "ancillary_orders", order.order().id(), purpose);
     }
 
-    void auditRead(UUID patient, UUID actor, String entityType, UUID entityId, String purpose) {
+    public void auditRead(UUID patient, UUID actor, String entityType, UUID entityId, String purpose) {
         jdbc.sql("""
                         INSERT INTO medical_record_access_logs(
                             patient_id, actor_user_id, actor_type, operation,
@@ -312,13 +312,13 @@ public class AncillaryOrderStore {
         };
     }
 
-    record OrderState(
+    public record OrderState(
         WorkItem item,
         UUID patientId,
         UUID performerId,
         String category
     ) {
-        Order order() {
+        public Order order() {
             return item.order();
         }
     }

@@ -18,7 +18,7 @@ import java.util.UUID;
 class AncillaryFinanceStore {
     private final JdbcClient jdbc;
 
-    Optional<PaidVisit> paidVisit(UUID id) {
+    public Optional<PaidVisit> paidVisit(UUID id) {
         return jdbc.sql("""
                         SELECT v.id, v.payment_category, v.revision, v.patient_id,
                             EXISTS (
@@ -42,7 +42,7 @@ class AncillaryFinanceStore {
                 .optional();
     }
 
-    Balance balance(UUID visit) {
+    public Balance balance(UUID visit) {
         return jdbc.sql("""
                         WITH money AS (
                             SELECT coalesce(sum(amount_vnd) FILTER (
@@ -78,7 +78,7 @@ class AncillaryFinanceStore {
                 .single();
     }
 
-    Optional<ApprovalRecord> findApproval(UUID actor, String key) {
+    public Optional<ApprovalRecord> findApproval(UUID actor, String key) {
         return jdbc.sql("""
                         SELECT a.id, a.visit_id, a.decision, a.authorized_at, a.request_digest,
                                m.id AS payment_id, m.amount_vnd
@@ -104,7 +104,7 @@ class AncillaryFinanceStore {
                 .optional();
     }
 
-    Authorization withOrders(Authorization header) {
+    public Authorization withOrders(Authorization header) {
         List<ApprovedOrder> orders = jdbc.sql("""
                         SELECT order_id, patient_pay_vnd, coverage_reference
                         FROM ancillary_authorization_orders WHERE authorization_id = :id
@@ -130,7 +130,7 @@ class AncillaryFinanceStore {
         );
     }
 
-    UUID postMoney(UUID actor, UUID visit, UUID approval, String kind, long amount) {
+    public UUID postMoney(UUID actor, UUID visit, UUID approval, String kind, long amount) {
         return jdbc.sql("""
                         INSERT INTO outpatient_money_movements(
                             visit_id, kind, amount_vnd, actor_user_id, request_key
@@ -146,7 +146,7 @@ class AncillaryFinanceStore {
                 .single();
     }
 
-    void approve(
+    public void approve(
             UUID id,
             UUID visit,
             UUID actor,
@@ -175,7 +175,7 @@ class AncillaryFinanceStore {
                 .update();
     }
 
-    void cover(UUID approval, UUID visit, ApprovedOrder order) {
+    public void cover(UUID approval, UUID visit, ApprovedOrder order) {
         jdbc.sql("""
                         INSERT INTO ancillary_authorization_orders(
                             order_id, authorization_id, visit_id, patient_pay_vnd,
@@ -190,7 +190,7 @@ class AncillaryFinanceStore {
                 .update();
     }
 
-    void perform(OrderState state, UUID actor) {
+    public void perform(OrderState state, UUID actor) {
         var order = state.order();
         long patientPay = order.confirmedPatientPayVnd();
 

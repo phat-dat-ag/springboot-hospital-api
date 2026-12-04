@@ -19,7 +19,7 @@ import java.util.UUID;
 class AncillaryResultStore {
     private final JdbcClient jdbc;
 
-    Optional<Draft> draft(UUID order) {
+    public Optional<Draft> draft(UUID order) {
         return jdbc.sql("""
                         SELECT * FROM ancillary_result_drafts WHERE order_id = :order
                         """)
@@ -34,7 +34,7 @@ class AncillaryResultStore {
                 .optional();
     }
 
-    List<VerifiedResult> history(UUID order, Integer before, int size) {
+    public List<VerifiedResult> history(UUID order, Integer before, int size) {
         return jdbc.sql("""
                         SELECT * FROM ancillary_result_revisions
                         WHERE order_id = :order AND component_code = 'RESULT'
@@ -58,7 +58,7 @@ class AncillaryResultStore {
                 .list();
     }
 
-    boolean attachmentInRoom(UUID attachment, UUID encounter, UUID patient) {
+    public boolean attachmentInRoom(UUID attachment, UUID encounter, UUID patient) {
         return jdbc.sql("""
                         SELECT id FROM medical_attachments
                         WHERE id = :attachment AND encounter_id = :encounter
@@ -73,7 +73,7 @@ class AncillaryResultStore {
                 .isPresent();
     }
 
-    Draft saveDraft(UUID order, int expectedRevision, UUID actor, ResultValues values) {
+    public Draft saveDraft(UUID order, int expectedRevision, UUID actor, ResultValues values) {
         UUID draft = UUID.randomUUID();
         jdbc.sql("""
                         INSERT INTO ancillary_result_drafts(
@@ -107,7 +107,7 @@ class AncillaryResultStore {
         return draft(order).orElseThrow();
     }
 
-    void publish(UUID order, UUID verifier, UUID audit) {
+    public void publish(UUID order, UUID verifier, UUID audit) {
         jdbc.sql("""
                         INSERT INTO ancillary_result_revisions (
                             order_id, component_code, revision, replaces_revision,

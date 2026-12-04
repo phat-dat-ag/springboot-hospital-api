@@ -114,7 +114,7 @@ class JwtAuthenticationTest {
     private static final HttpServer SERVER = server();
 
     @Autowired
-    MockMvc mvc;
+    private MockMvc mvc;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {

@@ -75,9 +75,10 @@ Do not invent business rules, security permissions, database relationships, or e
 ## 3. Mandatory Java Code Style
 
 **Read [the Java style guide](docs/java-code-style.md) before every Java coding task.**
-It governs production and test code. Check explicit visibility, entity
-annotations, record component layout, and injected service and repository
-names as part of the final review.
+It governs production and test code. Use explicit visibility for handwritten
+methods, constructors, and non-entity fields. Keep package access only for
+documented boundaries or framework conventions. Apply the entity-field,
+record component, and dependency naming rules during the final review.
 
 For package moves, verify imports and qualified references, Spring and JPA
 discovery, bean selection, transaction and security proxies, and unchanged
@@ -442,7 +443,7 @@ Every JPA entity uses the required `@FieldDefaults` and
 `@FieldNameConstants` settings in the Java style guide. Omit redundant
 `private` on instance fields covered by `@FieldDefaults`. Use deliberate
 visibility for entity types and handwritten members and for other Java
-classes. Keep intentional package access.
+classes. Document any deliberate package-access exceptions under R20.
 
 Avoid `@Data` on JPA entities.
 
