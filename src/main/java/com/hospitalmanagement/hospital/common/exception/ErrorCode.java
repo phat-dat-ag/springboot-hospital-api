@@ -64,6 +64,32 @@ public enum ErrorCode {
     ENCOUNTER_OPEN_VISIT(HttpStatus.CONFLICT, "An open visit exists for that clinic day"),
     ENCOUNTER_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST, "Schedule is outside the supported clinic dates"),
 
+    OUTPATIENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, "Outpatient action is not authorized"),
+    OUTPATIENT_REQUEST_CONFLICT(HttpStatus.CONFLICT, "Request conflicts with its original use"),
+    OUTPATIENT_TICKET_STATE(HttpStatus.CONFLICT, "Reception ticket is not eligible for this action"),
+    OUTPATIENT_QUEUE_CATEGORY(
+            HttpStatus.CONFLICT, "Payment category differs from the reception queue"
+    ),
+    OUTPATIENT_DUPLICATE_ROOM(HttpStatus.BAD_REQUEST, "Each selected room must be unique"),
+    OUTPATIENT_ROOM_UNAVAILABLE(
+            HttpStatus.CONFLICT, "Select active examination rooms and review the visit"
+    ),
+    OUTPATIENT_RATE_MISSING(
+            HttpStatus.CONFLICT, "Ask a rate administrator to configure the current examination rate"
+    ),
+    OUTPATIENT_RATE_AMBIGUOUS(
+            HttpStatus.CONFLICT, "Ask a rate administrator to resolve overlapping rates"
+    ),
+    OUTPATIENT_RATE_PERIOD(HttpStatus.CONFLICT, "Choose a valid later rate start date"),
+    OUTPATIENT_AMOUNT_RANGE(HttpStatus.CONFLICT, "The examination amount exceeds the supported range"),
+    OUTPATIENT_QUOTE_STALE(
+            HttpStatus.CONFLICT, "Retrieve the visit and review its current examination quote"
+    ),
+    OUTPATIENT_ALREADY_PAID(HttpStatus.CONFLICT, "Examination payment has already been posted"),
+    OUTPATIENT_PAYMENT_METHOD(
+            HttpStatus.BAD_REQUEST, "Payment method must match the amount due"
+    ),
+
     USER_INVALID_ROLE(HttpStatus.BAD_REQUEST, "User with invalid role"),
     USER_INVALID_RESPONSE(HttpStatus.BAD_REQUEST, "User response is invalid"),
     USER_UNAVAILABLE(HttpStatus.NOT_FOUND, "User is unavailable"),

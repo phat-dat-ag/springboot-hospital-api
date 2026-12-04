@@ -1,8 +1,31 @@
 # Outpatient workflow and API index
 
-The current HTTP workflow runs an outpatient encounter with one assigned doctor. STAFF handles check-in and reception. The assigned DOCTOR starts care, records clinical information, and completes the encounter. Read scope and write eligibility are separate checks. Phase 0 links these encounters to compatibility visits and provides the [multi-room database foundation](OUTPATIENT-DATA-MODEL.md). See [development and troubleshooting](DEVELOPMENT.md#authentication-and-user-lookup-failures) for dependency failures.
+Managed outpatient intake supports three reception lanes, multi-room registration,
+an upfront examination payment and room tickets. STAFF handles reception, an
+assigned cashier confirms payment, and ADMIN schedules rates. The existing
+single-doctor workflow continues to support clinical care and chart history for
+compatibility encounters. See the [outpatient data model](OUTPATIENT-DATA-MODEL.md)
+and [development guide](DEVELOPMENT.md).
 
-## Integrate with the current API
+## Managed reception and upfront payment
+
+1. STAFF issues an anonymous reception ticket and calls the next waiting ticket
+   in the selected lane.
+2. The claimant identifies the patient using the existing patient APIs, selects
+   one payment category and registers the requested rooms. The visit can be
+   reviewed while it awaits payment. Each selected room has one scheduled
+   encounter with no physician assignment.
+3. An assigned STAFF cashier reviews the server quote and confirms payment.
+   Hospital posts the payment, creates one waiting ticket per room, and marks
+   the reception ticket served in one transaction.
+4. The registrar or cashier retrieves the paid visit and its ticket summary.
+   Room calling, assignment and clinical access for managed encounters follow
+   in Phase 2.
+
+The [Phase 1 API guide](API10-MANAGED-OUTPATIENT-INTAKE.md) has exact routes,
+roles, statuses, errors and a synthetic request sequence.
+
+## Integrate with patient and compatibility encounter APIs
 
 Use the User API to obtain an access token. Send it as an `Authorization: Bearer …` header and use `Content-Type: application/json` for requests with JSON bodies. Hospital uses the user-token JWKS owner and applies route and resource rules in addition to validating the bearer. The actor's `sub` must be a UUID. Role 3 is STAFF and role 4 is DOCTOR. ADMIN does not inherit clinical permissions. The clinical controllers return an `APIResponse` with results under `data`. Use the returned IDs for later operations. Business and validation errors normally carry a top-level `code`; Spring Security 401/403 responses can have a different format. Dev OpenAPI is at `/v3/api-docs` and Swagger UI at `/swagger-ui/index.html`. Use the linked contracts and the [failure guide](DEVELOPMENT.md#authentication-and-user-lookup-failures) when an annotation differs from source.
 
@@ -42,7 +65,11 @@ Use an isolated environment. Start with current STAFF and DOCTOR accounts, a loc
 
 ## Planned Next.js and multi-clinic workflow
 
-The planned frontend is Next.js. The existing API supports check-in, an encounter with one assigned doctor, charting within that encounter, a final conclusion, and completion by the assigned doctor. The flow above can guide integration with those features. Browser deployment, cross-origin access, and how the frontend stores or refreshes tokens still need a deployment decision and verification.
+The planned frontend is Next.js. The paid intake view provides room ticket
+numbers and display labels for reception and printing. The separate
+single-encounter flow above covers the compatibility charting experience.
+Browser deployment, cross-origin access, and token storage and refresh still
+need a deployment decision and verification.
 
 The database supports multiple room registrations in one visit, independent queues, room-level findings and prescriptions, ancillary authorization, clinical finalization, cashier reconciliation, and separate pharmacy sales. The [backend handoff](OUTPATIENT-DATA-MODEL.md#backend-handoff) lists the workflow APIs and policy decisions for later phases.
 

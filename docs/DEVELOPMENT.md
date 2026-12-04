@@ -15,7 +15,8 @@ From the Hospital directory in PowerShell, the wrapper command is `.\mvnw.cmd -B
 | `CLINICAL_ENCOUNTER_TESTS=true` | `clinical_encounter_test`; `CLINICAL_ENCOUNTER_JDBC_URL`, `CLINICAL_ENCOUNTER_DB_USER`, `CLINICAL_ENCOUNTER_DB_PASSWORD` | `OutpatientRegistrationIntegrationTest` covers replay, duplicate visits, concurrency, and rollback. `EncounterStatusIntegrationTest` covers expected state, independent completion prerequisites, revision races, and audit rollback. Both use real PostgreSQL and mock User lookup. |
 | `CLINICAL_REGISTRATION_TESTS=true` | `clinical_registration_test`; `CLINICAL_REGISTRATION_JDBC_URL`, `CLINICAL_REGISTRATION_DB_USER`, `CLINICAL_REGISTRATION_DB_PASSWORD` | `PatientRegistrationIntegrationTest` exercises controller/service behavior and PostgreSQL writes, including duplicate MRN and rollback. |
 | `CLINICAL_SEARCH_TESTS=true` | `clinical_search_test`; `CLINICAL_SEARCH_JDBC_URL`, `CLINICAL_SEARCH_DB_USER`, `CLINICAL_SEARCH_DB_PASSWORD` | `PatientSearchIntegrationTest` checks real PostgreSQL querying, authorization fixtures, and access auditing. |
-| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V16 upgrade with synthetic clinical and replay records. |
+| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V17 upgrade with synthetic clinical and replay records. |
+| `CLINICAL_INTAKE_TESTS=true` | Fresh `clinical_intake_test`; `CLINICAL_INTAKE_JDBC_URL`, `CLINICAL_INTAKE_DB_USER`, `CLINICAL_INTAKE_DB_PASSWORD` | `OutpatientIntakeIntegrationTest` uses the real Hospital routes, JWT authority conversion and PostgreSQL, with a test JWT decoder and controllable clinic clock. |
 | `HOSPITAL_DATABASE_TESTS=true` | Configured PostgreSQL plus standard Hospital application settings | `PostgresStartupTest` checks application startup and database connectivity. |
 
 After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest' test` from Hospital in PowerShell.
@@ -43,6 +44,50 @@ curl.exe --fail --silent "http://127.0.0.1:$env:HOSPITAL_API_HOST_PORT/actuator/
 ```
 
 Confirm the PostgreSQL initialization and both Flyway jobs exited successfully. Use synthetic accounts and data to walk through the [current HTTP workflow](OUTPATIENT-WORKFLOW.md#walk-through-a-synthetic-visit).
+
+### Phase 1 intake verification
+
+Run the integration suite with a fresh disposable PostgreSQL database. It
+creates its own synthetic rooms, users' Hospital assignments, patients and rates.
+The example password only applies to the disposable loopback database.
+
+```powershell
+docker run -d --name hospital-intake-test -p 127.0.0.1:55436:5432 -e POSTGRES_PASSWORD=intake_local_fixture -e POSTGRES_DB=clinical_intake_test --tmpfs /var/lib/postgresql/data postgres:17.6
+docker exec hospital-intake-test pg_isready -U postgres -d clinical_intake_test
+$env:CLINICAL_INTAKE_TESTS = 'true'
+$env:CLINICAL_INTAKE_JDBC_URL = 'jdbc:postgresql://127.0.0.1:55436/clinical_intake_test'
+$env:CLINICAL_INTAKE_DB_USER = 'postgres'
+$env:CLINICAL_INTAKE_DB_PASSWORD = 'intake_local_fixture'
+.\mvnw.cmd -B -ntp '-Dtest=OutpatientIntakeIntegrationTest' test
+```
+
+Use the additional gates in the test table to run migration and legacy suites
+against their own disposable databases. For a live smoke check, follow the
+Compose steps above with a new project name, network and loopback ports. Set
+`services.hospital-api.image` to a distinct local image tag in the override.
+Use the normal User registration and login endpoints to get synthetic bearers.
+Activate the synthetic accounts and assign roles only in the isolated User
+database. Apply the following in the isolated Hospital database with `psql`.
+Supply the STAFF cashier and ADMIN User UUIDs as `cashier_id` and `admin_id`
+psql variables. Granting and ending cashier assignments requires an authorized
+Hospital database operator. There is no public grant endpoint.
+
+```sql
+INSERT INTO outpatient_rooms(id, code, name)
+VALUES ('20000000-0000-4000-8000-000000000001', 'DEMO-1', 'Synthetic room 1'),
+       ('20000000-0000-4000-8000-000000000002', 'DEMO-2', 'Synthetic room 2'),
+       ('20000000-0000-4000-8000-000000000003', 'DEMO-3', 'Synthetic room 3'),
+       ('20000000-0000-4000-8000-000000000004', 'DEMO-4', 'Synthetic room 4'),
+       ('20000000-0000-4000-8000-000000000005', 'DEMO-5', 'Synthetic room 5');
+
+INSERT INTO outpatient_cashier_assignments(staff_user_id, assigned_by_user_id)
+VALUES (:'cashier_id'::uuid, :'admin_id'::uuid);
+```
+
+When ending an assignment, set `ended_at` and `ended_by_user_id` on its active
+row. Both changes are required together. A new grant creates a new history row.
+Schedule the synthetic BHYT and service rates through the ADMIN endpoint and
+follow the [authenticated HTTP sequence](API10-MANAGED-OUTPATIENT-INTAKE.md#synthetic-http-sequence).
 
 ## Authentication and User lookup failures
 

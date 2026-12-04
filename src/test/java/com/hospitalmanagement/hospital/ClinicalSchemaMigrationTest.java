@@ -42,7 +42,8 @@ class ClinicalSchemaMigrationTest {
             "ancillary_result_revisions", "outpatient_money_movements", "ancillary_authorizations",
             "ancillary_authorization_orders", "outpatient_charges", "outpatient_settlements",
             "pharmacy_sales", "pharmacy_sale_items", "ancillary_order_events",
-            "outpatient_room_staff_assignments"
+            "outpatient_room_staff_assignments", "outpatient_cashier_assignments",
+            "outpatient_examination_payment_items", "outpatient_reception_calls"
     );
 
     private static Flyway flyway;
@@ -73,7 +74,7 @@ class ClinicalSchemaMigrationTest {
                 .baselineOnMigrate(false)
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
     }
 
     @Test
@@ -102,7 +103,7 @@ class ClinicalSchemaMigrationTest {
             expectedOwners.removeAll(Set.of(
                     "patients", "doctors", "specialties", "diagnosis_codes",
                     "lab_test_categories", "medication_categories",
-                    "outpatient_rooms", "examination_rates"
+                    "outpatient_rooms", "examination_rates", "outpatient_cashier_assignments"
             ));
             assertThat(foreignKeyOwners).isEqualTo(expectedOwners);
 
@@ -188,8 +189,8 @@ class ClinicalSchemaMigrationTest {
         ); Statement statement = connection.createStatement()) {
             executeFixture(statement, "/db/outpatient_upgrade_seed.sql");
 
-            Flyway upgraded = configuration.target("16").load();
-            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(5);
+            Flyway upgraded = configuration.target("17").load();
+            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(6);
             assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
             executeFixture(statement, "/db/outpatient_upgrade_checks.sql");
         }

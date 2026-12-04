@@ -4,7 +4,7 @@ The Hospital PostgreSQL database owns visits, rooms, financial records, and clin
 
 | Baseline coverage | Repository evidence |
 | --- | --- |
-| Active HTTP and persistence | Patients and contacts, doctor profiles and specialties, encounter registration and replay, encounter and status history, vitals, notes and signatures, diagnosis catalog and encounter diagnoses, chart conclusion, clinical audit and record access. |
+| Active HTTP and persistence | Patients and contacts, doctor profiles and specialties, compatibility encounter registration and clinical history, managed reception queues and room intake, effective examination rates, upfront examination payment and room ticket issuance. |
 | SQL foundation with limited or no HTTP workflow | Allergies, patient medical history, diagnosis revisions, follow-up plans, laboratory, medications and prescriptions, attachments, and their history or metadata. V12–V16 reuse their identifiers and protection where relevant. |
 | Similar routes with different responsibilities | Reception queue, assigned queue, encounter details, and patient visit history have distinct audiences, filters, and response fields. The two technical proxies have diagnostic contracts. Existing routes are retained. |
 | Historical documentation | Earlier roadmaps describe a technical authentication echo already absent from the checked-out controllers. They also describe planned clinic and billing workflows. Use the current API index and this model for implementation and compatibility. |
@@ -30,6 +30,8 @@ erDiagram
     ANCILLARY_ORDERS ||--o| ANCILLARY_AUTHORIZATION_ORDERS : authorized_by
     OUTPATIENT_VISITS ||--o{ OUTPATIENT_CHARGES : owes
     OUTPATIENT_VISITS ||--o{ OUTPATIENT_MONEY_MOVEMENTS : posts
+    OUTPATIENT_MONEY_MOVEMENTS ||--o{ OUTPATIENT_EXAMINATION_PAYMENT_ITEMS : allocates
+    MEDICAL_ENCOUNTERS ||--o| OUTPATIENT_EXAMINATION_PAYMENT_ITEMS : prices
     OUTPATIENT_VISITS ||--o| OUTPATIENT_FINALIZATIONS : closes
     OUTPATIENT_FINALIZATIONS ||--o| OUTPATIENT_SETTLEMENTS : reconciles
     MEDICAL_ENCOUNTERS ||--o{ PRESCRIPTIONS : prescribes
@@ -60,6 +62,32 @@ Amounts are whole VND in `bigint` columns. Aggregations use exact PostgreSQL num
 | V14 | Add cashier decisions and order coverage, immutable charge and money ledgers, the finalization gate, and reconciled settlement. |
 | V15 | Extend the prescription signature reference, add separate pharmacy sale and sale lines, and provide ancillary event history. |
 | V16 | Add traceable room staff assignments and require managed laboratory performance to follow its linked ancillary authorization. |
+| V17 | Audit reception calls and the serving ticket's link to a visit. Allow repricing only while the scheduled room is unpaid and preserve the final rate and pricing date. Add cashier assignments, payment method and reviewed quote evidence, and immutable room allocations. |
+
+## Phase 1 transactional guarantees
+
+Reception numbers use the existing date and lane counters. A call locks the
+oldest waiting row and records its request ID, ticket and actor together with
+the ticket's history event. Registration locks the claimed ticket before
+creating its visit and links it in that same transaction. Later registration
+requests find the original immutable link. The patient lock applies the same
+clinic-day open-encounter rule as compatibility registration. The initial room
+set is unique per visit and uses the visit's single payment category.
+
+Payment locks the visit first and serializes use of an actor's ledger key.
+The server rechecks room availability and the effective rate, matches the
+reviewed quote, and stamps the applied rate and clinic date on each room.
+It then writes one ledger movement, one allocation per encounter, one waiting
+ticket per room, the reception transition and an audit event. The money guard
+checks the full amount against the persisted room snapshots. The allocation
+links the immutable ledger entry to each room's amount. The examination
+charges in `outpatient_charges` retain their completed-work rule. The
+allocations provide the paid amount per room for Phase 5 to reconcile a
+patient-requested skip.
+
+The V17 additions accept existing V16 rows with no Phase 1 method, quote or
+applied pricing date. The prior registration date remains the effective-date
+reference for those room snapshots. V1–V16 retain their checksums.
 
 V1–V11 keep their original Flyway checksums. Historical encounters and encounters created through the legacy HTTP workflow have one compatibility visit with the same UUID. Their physical room, category, rate and payment are unknown. Those fields stay null and no new clinical, cashier, queue, pharmacy or finalization events are inferred. The encounter status remains authoritative for compatibility visits. Existing signed prescriptions and results retain their historical provenance, and the new signature or workflow links remain unknown until recorded by a supported command.
 
@@ -69,7 +97,7 @@ Apply the parent-owned migrations in numerical order with Flyway validation enab
 
 ## Backend handoff
 
-- **Reception and queues.** Create the visit and all room registrations in one transaction. Validate the catalog and authenticated staff. Post the examination payment and issue all room tickets atomically. Use a caller-stable ticket UUID and handle serialization retries. Select the active lane using clinic date and counter, and expose the missed-ticket recovery action without issuing a replacement.
+- **Reception and queues.** The [Phase 1 intake APIs](API10-MANAGED-OUTPATIENT-INTAKE.md) return the paid visit UUID, room UUID, encounter UUID, room ticket UUID and clinic-date scope. Phase 2 can use these identities to call waiting room tickets and recover missed tickets in place. Use the original counter and preserve the transition history. The Phase 1 active reception list already includes missed tickets. Phase 2 owns missed-ticket transitions and recovery.
 - **Room care.** Lock the visit first, then the room, patient and clinician as needed. Use the encounter's doctor assignment and the staff assignment table for support staff. Enforce transitions, and write the room status history and clinical audit in the same operation. Preserve patient-requested skip evidence. Resolve applicable room tickets before closing each room. Use separate permissions for cross-room reads and room writes.
 - **Ancillary work.** Record the validated orderer, the performer, status events and any correction reason. Write the cashier decision and its coverage in one transaction. Assess available commitments per visit and record a deposit or top-up when needed. Advance linked lab fulfillment and its parent order together, including verification and audit. Retain performed-service charges even if the originating room is later skipped.
 - **Finalization and cashier.** Use `lock_managed_visit` before taking child locks. The root revision serializes conflicting commands and forces stale transactions at stronger isolation to retry. Keep room resolution, the finalization decision, and related histories atomic when feasible. After finalization, post the source-linked confirmed charges, any balancing movement, and settlement in the same cashier transaction. Compare the complete canonical request when an actor/request key is reused. A uniqueness conflict alone does not prove an identical replay.
