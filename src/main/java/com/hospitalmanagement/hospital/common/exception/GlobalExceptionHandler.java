@@ -46,7 +46,7 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(
                 errorCode,
                 ex.getMessage(),
-                null
+                ex.getDetails()
         );
     }
 

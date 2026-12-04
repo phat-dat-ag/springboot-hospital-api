@@ -2,6 +2,7 @@ package com.hospitalmanagement.hospital.outpatient;
 
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
+import com.hospitalmanagement.hospital.common.response.APIError;
 import com.hospitalmanagement.hospital.doctor.entity.Doctor;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
@@ -42,6 +43,7 @@ public class RoomCareService {
     private final DoctorEligibility eligibility;
     private final MedicalEncounterRepository encounters;
     private final PatientRepository patients;
+    private final AncillaryOrderStore ancillaryOrders;
     private final Clock clinicClock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -214,6 +216,7 @@ public class RoomCareService {
                     throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
                 }
 
+                requireAncillaryResolved(encounter, false);
                 rooms.changeStatus(state, "skipped", actor, reason.strip());
                 transition(state, "cancelled", actor, "room_skipped_patient_request");
                 audit(state, actor, "room_skipped_patient_request");
@@ -258,6 +261,7 @@ public class RoomCareService {
             }
             case COMPLETE -> {
                 requireStatus(current, "in_progress");
+                requireAncillaryResolved(encounter, true);
                 CompletionRequirements.require(
                         encounters, encounter, current.startedAt(), state.conclusion(),
                         clinicClock.instant()
@@ -361,6 +365,26 @@ public class RoomCareService {
     private void requireStatus(RoomProgress room, String expected) {
         if (!expected.equals(room.status())) {
             throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
+        }
+    }
+
+    private void requireAncillaryResolved(
+            UUID encounter,
+            boolean requiredOnly
+    ) {
+        List<UUID> pending = ancillaryOrders.unresolved(encounter, requiredOnly);
+
+        if (!pending.isEmpty()) {
+            var details = pending.stream()
+                    .map(id -> new APIError.ErrorDetail(
+                            "orderId", "ANCILLARY_ORDER_PENDING", id.toString()
+                    ))
+                    .toList();
+
+            throw new BusinessException(
+                    ErrorCode.ANCILLARY_RESULTS_PENDING,
+                    new APIError(details)
+            );
         }
     }
 

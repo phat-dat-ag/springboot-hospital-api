@@ -25,6 +25,11 @@ and [development guide](DEVELOPMENT.md).
 5. The assigned physician starts, charts and completes each room. Room staff
    can recover a missed ticket at its original queue and number. The
    [room care guide](API11-MANAGED-ROOM-CARE.md) covers both workflows.
+6. When the physician orders ancillary work for a started room, the cashier
+   reviews the visit balance and approves the specific orders. Assigned
+   ancillary staff perform the work, enter a result and have a distinct
+   verifier publish it. Required results gate completion of the ordering room.
+   See the [ancillary workflow](API12-MANAGED-ANCILLARY-SERVICES.md).
 
 The [Phase 1 API guide](API10-MANAGED-OUTPATIENT-INTAKE.md) has exact routes,
 roles, statuses, errors and a synthetic request sequence.

@@ -86,6 +86,11 @@ and its examination payment allocation. The overall visit remains available
 for later clinical finalization and settlement. Room order is discretionary.
 The progress view omits patient identifiers, clinical content and skip text.
 
+Required unresolved ancillary orders in the selected room block completion.
+Skip requires cancellation or resolution of every outstanding order in that
+room. The response identifies pending order UUIDs. See the
+[ancillary order and result rules](API12-MANAGED-ANCILLARY-SERVICES.md#performance-and-result-lifecycle).
+
 ## Shared clinical documentation
 
 Use the paid room encounter UUID, never the visit UUID, under

@@ -65,6 +65,18 @@ public enum ErrorCode {
     ENCOUNTER_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST, "Schedule is outside the supported clinic dates"),
 
     OUTPATIENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, "Outpatient action is not authorized"),
+    ANCILLARY_SERVICE_UNAVAILABLE(HttpStatus.NOT_FOUND, "Active priced service not found"),
+    ANCILLARY_ORDER_STATE(HttpStatus.CONFLICT, "Ancillary order state has changed; refresh the work"),
+    ANCILLARY_STALE_DECISION(HttpStatus.CONFLICT, "Refresh the visit balance and review the orders"),
+    ANCILLARY_PATIENT_PAY_UNKNOWN(
+            HttpStatus.CONFLICT, "Record confirmed patient payment and coverage evidence"
+    ),
+    ANCILLARY_DEPOSIT_AMOUNT(HttpStatus.CONFLICT, "Review the required deposit or top-up amount"),
+    ANCILLARY_DEPOSIT_REQUIRED(
+            HttpStatus.CONFLICT, "Send the patient to the deposit counter for order authorization"
+    ),
+    ANCILLARY_RESULT_CONFLICT(HttpStatus.CONFLICT, "Refresh the current draft and result revision"),
+    ANCILLARY_RESULTS_PENDING(HttpStatus.CONFLICT, "Resolve the listed ancillary orders first"),
     OUTPATIENT_ROOM_BUSY(HttpStatus.CONFLICT, "The room is already serving a ticket"),
     OUTPATIENT_RECEPTION_BUSY(HttpStatus.CONFLICT, "Finish the current reception service first"),
     OUTPATIENT_ROOM_STATE(HttpStatus.CONFLICT, "The room state has changed; refresh the visit"),
