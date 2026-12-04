@@ -64,6 +64,7 @@ Amounts are whole VND in `bigint` columns. Aggregations use exact PostgreSQL num
 | V16 | Add traceable room staff assignments and require managed laboratory performance to follow its linked ancillary authorization. |
 | V17 | Audit reception calls and the serving ticket's link to a visit. Allow repricing only while the scheduled room is unpaid and preserve the final rate and pricing date. Add cashier assignments, payment method and reviewed quote evidence, and immutable room allocations. |
 | V18 | Add revocable physical-room operator grants, physician assignment events, and room call replay records. Enforce one serving ticket per physical room. Existing ticket and encounter identifiers are preserved. |
+| V19 | Add tariff snapshots, order replay keys, approved patient-pay amounts, active service grants, performed work, and result drafts. Bind posted ancillary charges to the performed order and its approved price split. Preserve older rows and verified revisions. |
 
 ## Phase 1 transactional guarantees
 
@@ -125,17 +126,36 @@ for later settlement.
 
 Apply the parent-owned migrations in numerical order with Flyway validation enabled and write traffic quiesced for the V12 backfill. Confirm time and disk capacity for the update and index builds on a restored copy of the largest expected database. Take and test a PostgreSQL backup with PITR coverage before rollout. Each version is transactional. For a failed migration, retain the logs and Flyway history, identify the last successful version, validate the untouched applied checksums and rerun after correcting the failure. If a successfully applied version causes a problem, deliver a forward correction or restore the pre-release backup into a separate instance for controlled recovery. Preserve writes made since the backup when planning recovery. An older application image may fail Flyway validation against a newer history. For a rollback on the upgraded schema, validate a rollback artifact with the complete migration set before deployment. Keep Flyway clean disabled.
 
+## Phase 3 ancillary work and finance
+
+Phase 3 uses `ancillary_orders` for room and clinician provenance and the
+immutable tariff snapshot. `ancillary_authorizations` records the cashier
+decision and optional funding movement. Its order coverage contains the
+confirmed patient amount and BHYT evidence reference where applicable.
+The visit lock serializes financial decisions and all order transitions.
+
+`ancillary_performances` records the incurred work. Performance posts one
+source-linked `outpatient_charges` row against the approved split. Balance
+calculation counts each noncancelled approved order once, as a commitment
+until performance and as performed cost thereafter. Cancellation before
+performance releases that commitment while keeping the receipt and approval.
+Drafts use `ancillary_result_drafts`; verification or correction appends an
+immutable `ancillary_result_revisions` row and links its clinical audit event.
+
 ## Backend handoff
 
 - **Reception and room care.** The [Phase 2 APIs](API11-MANAGED-ROOM-CARE.md) use the original ticket, encounter and visit IDs to recover missed tickets, assign a physician and resolve rooms independently. Only the currently assigned physician can chart in an in-progress paid room.
-- **Phase 3 ancillary work.** Start with the managed visit root and specific
-  paid, in-progress ordering encounter. Reuse the current doctor assignment,
-  role and profile checks. Authenticate performers against explicit work
-  assignments before accepting results. Reuse encounter and ordering doctor
-  provenance in ancillary orders, then layer in cashier coverage, deposit
-  accounting, result revisions and audit. Extend managed room completion
-  under the visit lock to honor the approved rules for pending required work
-  and verified results. A room skip preserves any separately performed work.
+- **Phase 4 ancillary readiness.** Under the managed visit lock, query required
+  orders across the entire visit and their current verified result revisions.
+  Order states `ordered` and `in_progress` are unresolved. A completed order
+  must have verified evidence; a cancelled order retains its cancellation
+  history. Retain room attribution when assembling the visit-wide conclusion.
+- **Phase 5 ancillary settlement.** Read approved patient amounts from
+  `ancillary_authorization_orders`, performed events from
+  `ancillary_performances`, and active charges keyed to `ancillary_order_id`.
+  Reconcile against the existing examination payment, ancillary deposits and
+  top-ups in `outpatient_money_movements`. Zero-receipt approvals count as
+  permission and coverage, with no money movement.
 - **Finalization and cashier.** Use `lock_managed_visit` before taking child locks. The root revision serializes conflicting commands and forces stale transactions at stronger isolation to retry. Keep room resolution, the finalization decision, and related histories atomic when feasible. After finalization, post the source-linked confirmed charges, any balancing movement, and settlement in the same cashier transaction. Compare the complete canonical request when an actor/request key is reused. A uniqueness conflict alone does not prove an identical replay.
 - **Prescribing and pharmacy.** Use the physician's validated identity, audit the signature or replacement, and maintain prescription history. Keep draft replacement and superseding of the original in a single transaction. Authorize stock, price and payment in the pharmacy workflow. Complete the sale in one transaction only when all items are available, using the visit then prescription/sale lock order.
 

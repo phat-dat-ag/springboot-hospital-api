@@ -15,9 +15,10 @@ From the Hospital directory in PowerShell, the wrapper command is `.\mvnw.cmd -B
 | `CLINICAL_ENCOUNTER_TESTS=true` | `clinical_encounter_test`; `CLINICAL_ENCOUNTER_JDBC_URL`, `CLINICAL_ENCOUNTER_DB_USER`, `CLINICAL_ENCOUNTER_DB_PASSWORD` | `OutpatientRegistrationIntegrationTest` covers replay, duplicate visits, concurrency, and rollback. `EncounterStatusIntegrationTest` covers expected state, independent completion prerequisites, revision races, and audit rollback. Both use real PostgreSQL and mock User lookup. |
 | `CLINICAL_REGISTRATION_TESTS=true` | `clinical_registration_test`; `CLINICAL_REGISTRATION_JDBC_URL`, `CLINICAL_REGISTRATION_DB_USER`, `CLINICAL_REGISTRATION_DB_PASSWORD` | `PatientRegistrationIntegrationTest` exercises controller/service behavior and PostgreSQL writes, including duplicate MRN and rollback. |
 | `CLINICAL_SEARCH_TESTS=true` | `clinical_search_test`; `CLINICAL_SEARCH_JDBC_URL`, `CLINICAL_SEARCH_DB_USER`, `CLINICAL_SEARCH_DB_PASSWORD` | `PatientSearchIntegrationTest` checks real PostgreSQL querying, authorization fixtures, and access auditing. |
-| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V18 upgrade with synthetic clinical and replay records. |
+| `CLINICAL_DATABASE_TESTS=true` | Empty `clinical_schema_test`; `CLINICAL_TEST_JDBC_URL`, `CLINICAL_TEST_DB_USER`, `CLINICAL_TEST_DB_PASSWORD` | `ClinicalSchemaMigrationTest` checks the schema and DDL constraints. Set `CLINICAL_UPGRADE_JDBC_URL` for a separate empty `clinical_upgrade_test` to verify a populated V11-to-V19 upgrade with synthetic clinical and replay records. |
 | `CLINICAL_INTAKE_TESTS=true` | Fresh `clinical_intake_test`; `CLINICAL_INTAKE_JDBC_URL`, `CLINICAL_INTAKE_DB_USER`, `CLINICAL_INTAKE_DB_PASSWORD` | `OutpatientIntakeIntegrationTest` uses the real Hospital routes, JWT authority conversion and PostgreSQL, with a test JWT decoder and controllable clinic clock. |
 | `CLINICAL_ROOM_TESTS=true` | Fresh `clinical_room_test`; `CLINICAL_ROOM_JDBC_URL`, `CLINICAL_ROOM_DB_USER`, `CLINICAL_ROOM_DB_PASSWORD` | `ManagedRoomCareIntegrationTest` uses the real intake and room API routes, PostgreSQL, a test JWT decoder, and a stub for User account eligibility. |
+| `CLINICAL_ANCILLARY_TESTS=true` | Fresh `clinical_ancillary_test`; `CLINICAL_ANCILLARY_JDBC_URL`, `CLINICAL_ANCILLARY_DB_USER`, `CLINICAL_ANCILLARY_DB_PASSWORD` | `AncillaryWorkflowIntegrationTest` exercises paid intake through verified ancillary work on real PostgreSQL, with a test JWT decoder and User eligibility stub. |
 | `HOSPITAL_DATABASE_TESTS=true` | Configured PostgreSQL plus standard Hospital application settings | `PostgresStartupTest` checks application startup and database connectivity. |
 
 After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest' test` from Hospital in PowerShell.
@@ -123,6 +124,55 @@ RETURNING id;
 A database operator provisions room grants and can revoke one by setting
 both `ended_by_user_id` and `ended_at` on the active row. Use the returned
 physician and diagnosis UUIDs in the [Phase 2 HTTP scenario](API11-MANAGED-ROOM-CARE.md#synthetic-checkout).
+
+### Phase 3 ancillary verification
+
+Use a new disposable PostgreSQL 17 database named `clinical_ancillary_test`.
+For example, on an unused loopback port:
+
+```powershell
+docker run -d --name hospital-ancillary-test -p 127.0.0.1:55441:5432 -e POSTGRES_PASSWORD=ancillary_local_fixture -e POSTGRES_DB=clinical_ancillary_test --tmpfs /var/lib/postgresql/data postgres:17.6
+docker exec hospital-ancillary-test pg_isready -U postgres -d clinical_ancillary_test
+$env:CLINICAL_ANCILLARY_TESTS = 'true'
+$env:CLINICAL_ANCILLARY_JDBC_URL = 'jdbc:postgresql://127.0.0.1:55441/clinical_ancillary_test'
+$env:CLINICAL_ANCILLARY_DB_USER = 'postgres'
+$env:CLINICAL_ANCILLARY_DB_PASSWORD = 'ancillary_local_fixture'
+.\mvnw.cmd -B -ntp '-Dtest=AncillaryWorkflowIntegrationTest' test
+```
+
+To include all focused database suites, provision fresh distinct databases
+for the other gates in the test table and run:
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=AncillaryWorkflowIntegrationTest,ManagedRoomCareIntegrationTest,OutpatientIntakeIntegrationTest,ClinicalSchemaMigrationTest,PostgresStartupTest,OutpatientRegistrationIntegrationTest,EncounterStatusIntegrationTest,PatientRegistrationIntegrationTest,PatientSearchIntegrationTest' test
+```
+
+Use a new isolated Compose project with a separate default network, Hospital
+image tag, and unused loopback ports for live testing. Rebuild Hospital, wait
+for readiness and run Compose Flyway validation as above. Provision the
+synthetic reception, cashier, room staff and physician principals from the
+preceding phases. Create two distinct STAFF accounts to perform and verify
+ancillary work. An authorized Hospital database operator sets the tariff and
+optional BHYT estimate in the existing service catalog and provisions service
+grants. Use the following with psql variables for the synthetic account UUIDs:
+
+```sql
+INSERT INTO ancillary_services(code, name, service_kind, price_vnd)
+VALUES ('SYN-BLOOD', 'Synthetic hemoglobin', 'lab', 60000),
+       ('SYN-XRAY', 'Synthetic X-ray', 'imaging', 90000);
+
+INSERT INTO ancillary_staff_assignments(service_id, staff_user_id, can_verify, assigned_by_user_id)
+SELECT s.id, grant_row.staff_id, grant_row.can_verify, :'admin_id'::uuid
+FROM ancillary_services s
+CROSS JOIN (VALUES (:'performer_id'::uuid, false), (:'verifier_id'::uuid, true))
+    AS grant_row(staff_id, can_verify)
+WHERE s.code IN ('SYN-BLOOD', 'SYN-XRAY');
+```
+
+Revoke a grant by setting `ended_by_user_id` and `ended_at` on its active row.
+Changes to catalog prices apply to future orders. Keep prior clinical and
+financial evidence through the recorded order and approval values.
+Follow the [authenticated two-room scenario](API12-MANAGED-ANCILLARY-SERVICES.md#synthetic-two-room-example).
 
 ## Authentication and User lookup failures
 

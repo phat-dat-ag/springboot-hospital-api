@@ -45,7 +45,8 @@ class ClinicalSchemaMigrationTest {
             "outpatient_room_staff_assignments", "outpatient_cashier_assignments",
             "outpatient_examination_payment_items", "outpatient_reception_calls",
             "outpatient_room_operator_assignments", "outpatient_room_doctor_events",
-            "outpatient_room_calls"
+            "outpatient_room_calls", "ancillary_staff_assignments",
+            "ancillary_performances", "ancillary_result_drafts"
     );
 
     private static Flyway flyway;
@@ -76,7 +77,7 @@ class ClinicalSchemaMigrationTest {
                 .baselineOnMigrate(false)
                 .load();
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
     }
 
     @Test
@@ -191,8 +192,8 @@ class ClinicalSchemaMigrationTest {
         ); Statement statement = connection.createStatement()) {
             executeFixture(statement, "/db/outpatient_upgrade_seed.sql");
 
-            Flyway upgraded = configuration.target("18").load();
-            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(7);
+            Flyway upgraded = configuration.target("19").load();
+            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(8);
             assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
             executeFixture(statement, "/db/outpatient_upgrade_checks.sql");
         }
