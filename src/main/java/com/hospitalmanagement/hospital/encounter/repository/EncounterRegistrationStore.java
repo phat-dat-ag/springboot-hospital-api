@@ -43,6 +43,7 @@ public class EncounterRegistrationStore {
     private final EncounterStatusHistoryRepository encounterStatusHistoryRepository;
     private final ClinicalAuditLogRepository clinicalAuditLogRepository;
     private final DoctorEligibility doctorEligibility;
+    private final OpenEncounterLookup openEncounters;
     private final Clock clinicClock;
 
     public Optional<EncounterRegistrationResponse> replay(
@@ -109,7 +110,7 @@ public class EncounterRegistrationStore {
             throw new BusinessException(ErrorCode.ENCOUNTER_SCHEDULE_INVALID);
         }
 
-        if (hasOpenVisit(patient.getId(), visitDate)) {
+        if (openEncounters.exists(patient.getId(), visitDate)) {
             throw new BusinessException(ErrorCode.ENCOUNTER_OPEN_VISIT);
         }
 
@@ -136,25 +137,6 @@ public class EncounterRegistrationStore {
                 .param("digest", digest)
                 .param("encounter", encounterId)
                 .update() == 1;
-    }
-
-    private boolean hasOpenVisit(UUID patientId, LocalDate day) {
-        var zone = clinicClock.getZone();
-
-        return jdbc.sql("""
-                        SELECT EXISTS (
-                            SELECT 1 FROM medical_encounters
-                            WHERE patient_id = :patient
-                              AND status IN ('scheduled', 'arrived', 'in_progress')
-                              AND COALESCE(scheduled_at, created_at) >= :start
-                              AND COALESCE(scheduled_at, created_at) < :end
-                        )
-                        """)
-                .param("patient", patientId)
-                .param("start", utc(day.atStartOfDay(zone).toInstant()))
-                .param("end", utc(day.plusDays(1).atStartOfDay(zone).toInstant()))
-                .query(Boolean.class)
-                .single();
     }
 
     private EncounterRegistrationResponse insertEncounter(

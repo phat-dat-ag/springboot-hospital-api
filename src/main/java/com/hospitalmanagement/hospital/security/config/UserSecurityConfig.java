@@ -176,8 +176,12 @@ public class UserSecurityConfig {
                 ).hasRole("DOCTOR")
 
                 .requestMatchers(
-                        "/api/v1/hospital/**"
-                ).hasAnyRole("USER", "ADMIN")
+                        "/api/v1/hospital/outpatient/examination-rates",
+                        "/api/v1/hospital/outpatient/examination-rates/"
+                ).hasRole("ADMIN")
+
+                .requestMatchers("/api/v1/hospital/outpatient/**").hasRole("STAFF")
+                .requestMatchers("/api/v1/hospital/**").hasAnyRole("USER", "ADMIN")
                 .anyRequest().authenticated());
         return http.build();
     }

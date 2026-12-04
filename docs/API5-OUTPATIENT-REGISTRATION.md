@@ -1,5 +1,8 @@
 # P02 outpatient doctor selection and encounter registration
 
+This guide covers compatibility encounter registration. For a multi-room visit
+with reception and examination payment, use the [managed intake API](API10-MANAGED-OUTPATIENT-INTAKE.md).
+
 Use a User-issued STAFF bearer token for both endpoints. USER, PATIENT, DOCTOR,
 and ADMIN receive 403. An absent or invalid bearer receives 401. Successful
 responses use the standard APIResponse envelope and Cache-Control: no-store.

@@ -35,6 +35,7 @@ read-only. SQL is not duplicated under `src/main/resources`.
 | 14 | [Finance and finalization](../../db/migration/hospital/V14__outpatient_finance_and_finalization.sql) | Cashier coverage, ledgers, finalization, and settlement |
 | 15 | [Prescriptions and pharmacy](../../db/migration/hospital/V15__outpatient_prescriptions_and_pharmacy.sql) | Managed signature provenance, ancillary history, full-prescription sales |
 | 16 | [Assignments and laboratory provenance](../../db/migration/hospital/V16__outpatient_assignment_and_lab_provenance.sql) | Staff assignment history and cashier-gated linked laboratory performance |
+| 17 | [Outpatient reception and payment](../../db/migration/hospital/V17__outpatient_reception_and_payment.sql) | Reception request history, cashier assignments, reviewed price snapshots and payment allocations |
 
 PostgreSQL 17 supplies `gen_random_uuid()` natively, so no extension installation
 or extension privilege is necessary. Preserve applied migration files and use the next unused sequential version for subsequent changes. Flyway baseline-on-migrate and clean are disabled. The SQL contains no demo fixtures.
