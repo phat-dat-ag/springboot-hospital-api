@@ -7,9 +7,6 @@ import com.hospitalmanagement.hospital.encounter.dto.request.ChangeEncounterStat
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterStatusResponse;
 import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -33,26 +30,6 @@ public class EncounterStatusController extends BaseController {
     private final EncounterStatusService encounterStatusService;
 
     @PatchMapping("/{id}/status")
-    @Operation(
-            summary = "Change encounter status",
-            description = "STAFF records arrival or cancellation. The assigned DOCTOR starts "
-                    + "examination and completes it after signing an assessment, recording an "
-                    + "active primary diagnosis, and writing a separate conclusion."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Status changed"),
-            @ApiResponse(responseCode = "400", description = "Invalid UUID, status or reason"),
-            @ApiResponse(responseCode = "401", description = "Invalid or missing authentication"),
-            @ApiResponse(responseCode = "403", description = "Action requires an authorized actor"),
-            @ApiResponse(responseCode = "404", description = "Encounter not found"),
-            @ApiResponse(
-                    responseCode = "409",
-                    description = "Status, lock or missing completion prerequisite conflict"
-            ),
-            @ApiResponse(responseCode = "500", description = "Status change could not be recorded"),
-            @ApiResponse(responseCode = "502", description = "Invalid account verification response"),
-            @ApiResponse(responseCode = "503", description = "Account verification unavailable")
-    })
     public ResponseEntity<@NonNull APIResponse<EncounterStatusResponse>> changeStatus(
             @PathVariable
             UUID id,

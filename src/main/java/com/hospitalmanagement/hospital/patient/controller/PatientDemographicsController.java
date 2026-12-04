@@ -6,9 +6,6 @@ import com.hospitalmanagement.hospital.config.OpenApiConfig;
 import com.hospitalmanagement.hospital.patient.dto.response.PatientDemographicsResponse;
 import com.hospitalmanagement.hospital.patient.service.PatientDemographicsService;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -30,19 +27,6 @@ public class PatientDemographicsController extends BaseController {
     private final PatientDemographicsService patientDemographicsService;
 
     @GetMapping("/{id}")
-    @Operation(
-            summary = "Get active patient demographics",
-            description = "Requires STAFF. "
-                    + "Access is recorded before returning demographics."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Patient demographics"),
-            @ApiResponse(responseCode = "400", description = "Invalid patient UUID"),
-            @ApiResponse(responseCode = "401", description = "Invalid authentication"),
-            @ApiResponse(responseCode = "403", description = "STAFF role required"),
-            @ApiResponse(responseCode = "404", description = "Patient record unavailable"),
-            @ApiResponse(responseCode = "500", description = "Unable to read patient record")
-    })
     public ResponseEntity<@NonNull APIResponse<PatientDemographicsResponse>> getDemographics(
             @PathVariable
             UUID id,

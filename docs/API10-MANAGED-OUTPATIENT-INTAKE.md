@@ -39,9 +39,28 @@ Each reception lane has its own sequence starting at 1 per clinic day. Calls
 claim the lowest-numbered waiting ticket. The active list contains waiting,
 serving and missed tickets ordered by number. Pass `date=YYYY-MM-DD` to select
 the original scope or omit it for the current clinic date. Pass the previous
-`nextCursor` as `after`, preserving queue and date. Both lists default to 20
+`nextCursor` as `after`, preserving queue and date. Reception `after` defaults
+to `0`; room `after` is omitted on the first page. Both lists default to 20
 items and allow 1 to 100. Room pagination uses a room UUID cursor and returns
-`id`, `code` and `name`.
+`id`, `code` and `name`. An absent `nextCursor` indicates the last page.
+
+Example response to `POST /api/v1/hospital/outpatient/reception/tickets`
+after issuing a synthetic priority ticket (201):
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "20000000-0000-4000-8000-000000000011",
+    "queue": "PRIORITY",
+    "clinicDate": "2026-12-04",
+    "number": 1,
+    "status": "waiting",
+    "changedAt": "2026-12-04T04:00:00Z"
+  },
+  "meta": { "timestamp": "2026-12-04T04:00:00Z" }
+}
+```
 
 STAFF selects priority explicitly. A priority ticket accepts either `BHYT` or
 `SERVICE` pricing. A normal ticket requires its corresponding category. To
@@ -61,7 +80,7 @@ registration data under the same ticket returns a conflict.
 
 ## Review and confirmation
 
-`awaiting_payment` contains a `quote` with `rateId`, `unitPriceVnd`,
+`data.intakeStatus` is `awaiting_payment` and `data.quote` has `rateId`, `unitPriceVnd`,
 `amountVnd` and `token`. Each room entry includes its room identity and
 display data, `encounterId` and `examinationPriceVnd`. Room entries have no
 ticket before payment.
@@ -86,7 +105,8 @@ when the numeric price stays the same. A stale quote returns 409. Retrieve the
 visit and review the changed quote before submitting it. The API takes no
 client-provided amount.
 
-`paid` contains `payment.id`, `amountVnd`, `method` and `postedAt`. Each
+When `data.intakeStatus` is `paid`, `data.payment` has `id`, `amountVnd`,
+`method` and `postedAt`. Each
 room includes `ticketId`, `ticketNumber`, `ticketDate` and `ticketStatus`.
 The payment transition creates one waiting ticket per room using that room's
 sequence for the clinic date and marks the reception ticket served. Room array
@@ -103,14 +123,14 @@ ticket identifiers.
 
 | HTTP | Error and handling |
 | --- | --- |
-| 400 | Validation error for missing or invalid fields or key, `OUTPATIENT_DUPLICATE_ROOM`, or `OUTPATIENT_PAYMENT_METHOD` |
+| 400 | Missing or invalid body fields, invalid key format when supplied, `OUTPATIENT_DUPLICATE_ROOM`, or `OUTPATIENT_PAYMENT_METHOD` |
 | 401 / 403 | Missing or invalid bearer, incorrect role, or `OUTPATIENT_ACCESS_DENIED` for insufficient resource or cashier permission |
 | 404 | `RESOURCE_NOT_FOUND` for an unknown ticket, managed visit, or unavailable patient |
 | 409 | `OUTPATIENT_TICKET_STATE` for an invalid transition, `OUTPATIENT_QUEUE_CATEGORY` for a lane mismatch, or `ENCOUNTER_OPEN_VISIT` |
 | 409 | `OUTPATIENT_ROOM_UNAVAILABLE` for a nonexistent or inactive room |
 | 409 | `OUTPATIENT_RATE_MISSING`, `OUTPATIENT_RATE_AMBIGUOUS`, `OUTPATIENT_RATE_PERIOD`, or `OUTPATIENT_AMOUNT_RANGE` |
 | 409 | `OUTPATIENT_QUOTE_STALE`, `OUTPATIENT_REQUEST_CONFLICT` for changed request data under a used key, or `OUTPATIENT_ALREADY_PAID` for another payment key |
-| 500 | Unexpected persistence failure. Visit repricing, payment, allocations, tickets and their state changes roll back together. |
+| 500 | Unexpected failure, including an omitted payment `Idempotency-Key` under the current generic header exception mapping. Failed writes roll back repricing, payment, allocations, tickets and their state changes together. |
 
 ## Synthetic HTTP sequence
 
@@ -125,11 +145,13 @@ shown in angle brackets. Use a new UUID for each new issue or call.
 | ADMIN | `POST /api/v1/hospital/outpatient/examination-rates` | `{"paymentCategory":"SERVICE","effectiveFrom":"<clinic-date>","unitPriceVnd":70000}` |
 | Registrar | `POST /api/v1/hospital/outpatient/reception/tickets` | `{"requestId":"10000000-0000-4000-8000-000000000001","queue":"PRIORITY"}` |
 | Registrar | `POST /api/v1/hospital/outpatient/reception/calls` | `{"requestId":"10000000-0000-4000-8000-000000000002","queue":"PRIORITY"}` |
+| Same registrar | `POST /api/v1/hospital/outpatient/reception/tickets/{ticketId}/miss` | Optional absence drill before registration. Use `data.id` and `{"expectedChangedAt":"<data.changedAt from call>"}`. |
+| Same registrar | `POST /api/v1/hospital/outpatient/reception/tickets/{ticketId}/recover` | If missed, recover the same ID using `{"expectedChangedAt":"<data.changedAt from miss>"}`. |
 | Registrar | `POST /api/v1/hospital/patients` | `{"medicalRecordNumber":"PHASE1-SYNTHETIC","givenName":"Synthetic"}` |
 | Registrar | `GET /api/v1/hospital/patients?medicalRecordNumber=PHASE1-SYNTHETIC` | Read the chart UUID from `data.items[0].id`. |
 | Registrar | `GET /api/v1/hospital/outpatient/rooms` | Read five active room UUIDs. |
 | Registrar | `POST /api/v1/hospital/outpatient/reception/tickets/{ticketId}/visit` | `{"patientId":"<patientId>","paymentCategory":"BHYT","roomIds":["<room1>","<room2>","<room3>","<room4>","<room5>"]}` |
-| Cashier | `GET /api/v1/hospital/outpatient/visits/{visitId}` | Review `awaiting_payment` and VND 250,000. |
+| Cashier | `GET /api/v1/hospital/outpatient/visits/{visitId}` | Use registration `data.id`. Review `data.intakeStatus` and `data.quote.amountVnd` of 250,000. |
 | Cashier | `POST /api/v1/hospital/outpatient/visits/{visitId}/examination-payment` | Header `Idempotency-Key: phase1-synthetic-payment` and body `{"quoteToken":"<data.quote.token>","method":"CASH"}`. |
 | Registrar | `GET /api/v1/hospital/outpatient/visits/{visitId}` | Read `paid`, VND 250,000 and five waiting room tickets. |
 

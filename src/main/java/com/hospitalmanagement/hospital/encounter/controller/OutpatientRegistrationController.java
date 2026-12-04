@@ -8,9 +8,7 @@ import com.hospitalmanagement.hospital.encounter.dto.request.RegisterEncounterRe
 import com.hospitalmanagement.hospital.encounter.dto.response.EncounterRegistrationResponse;
 import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationService;
 
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -43,13 +41,6 @@ public class OutpatientRegistrationController extends BaseController {
     private final EncounterRegistrationService encounterRegistrationService;
 
     @GetMapping("/doctors")
-    @Operation(summary = "Search verified eligible outpatient doctors as STAFF")
-    @ApiResponse(responseCode = "200", description = "Verified results and optional next cursor")
-    @ApiResponse(responseCode = "400", description = "Invalid search parameters")
-    @ApiResponse(responseCode = "401", description = "Missing or invalid bearer token")
-    @ApiResponse(responseCode = "403", description = "STAFF authority required")
-    @ApiResponse(responseCode = "502", description = "Invalid eligibility response")
-    @ApiResponse(responseCode = "503", description = "Eligibility dependency unavailable")
     public ResponseEntity<@NonNull APIResponse<DoctorSelectionService.Page>> searchDoctors(
             @RequestParam(defaultValue = "") @Size(max = 100) String name,
             @RequestParam(required = false) UUID after,
@@ -62,16 +53,6 @@ public class OutpatientRegistrationController extends BaseController {
     }
 
     @PostMapping("/encounters")
-    @Operation(summary = "Register an outpatient encounter as STAFF")
-    @ApiResponse(responseCode = "201", description = "New encounter registered")
-    @ApiResponse(responseCode = "200", description = "Previously committed registration replayed")
-    @ApiResponse(responseCode = "400", description = "Invalid input, schedule or idempotency key")
-    @ApiResponse(responseCode = "401", description = "Missing or invalid bearer token")
-    @ApiResponse(responseCode = "403", description = "STAFF authority required")
-    @ApiResponse(responseCode = "404", description = "Patient or doctor unavailable")
-    @ApiResponse(responseCode = "409", description = "Registration conflicts with current data")
-    @ApiResponse(responseCode = "502", description = "Invalid eligibility response")
-    @ApiResponse(responseCode = "503", description = "Eligibility dependency unavailable")
     public ResponseEntity<@NonNull APIResponse<EncounterRegistrationResponse>> registerEncounter(
             @Parameter(required = true, description = "Client key, 1–128 ASCII letters or digits, . _ ~ -")
             @RequestHeader(name = "Idempotency-Key", required = false) String key,

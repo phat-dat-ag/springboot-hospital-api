@@ -17,7 +17,6 @@ import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomTicket;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.SkipRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.VisitProgress;
 
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +52,6 @@ public class RoomCareController extends BaseController {
     private final ReceptionService receptionService;
 
     @GetMapping("/rooms/{roomId}/tickets")
-    @Operation(summary = "List active tickets in an assigned room and clinic date")
     public ResponseEntity<@NonNull APIResponse<QueuePage>> queue(
             @PathVariable
             UUID roomId,
@@ -80,7 +78,6 @@ public class RoomCareController extends BaseController {
     }
 
     @GetMapping("/rooms/{roomId}/tickets/current")
-    @Operation(summary = "Read the currently called ticket in an assigned room")
     public ResponseEntity<@NonNull APIResponse<RoomTicket>> current(
             @PathVariable
             UUID roomId,
@@ -91,7 +88,6 @@ public class RoomCareController extends BaseController {
     }
 
     @GetMapping("/rooms/{roomId}/tickets/{ticketId}")
-    @Operation(summary = "Read a specific ticket in an assigned room")
     public ResponseEntity<@NonNull APIResponse<RoomTicket>> ticket(
             @PathVariable
             UUID roomId,
@@ -108,7 +104,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/rooms/{roomId}/calls")
-    @Operation(summary = "Claim the next waiting ticket in a vacant assigned room")
     public ResponseEntity<@NonNull APIResponse<RoomTicket>> call(
             @PathVariable
             UUID roomId,
@@ -125,7 +120,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/rooms/{roomId}/tickets/{ticketId}/miss")
-    @Operation(summary = "Mark a called room ticket missed before arrival")
     public ResponseEntity<@NonNull APIResponse<RoomTicket>> missRoom(
             @PathVariable
             UUID roomId,
@@ -146,7 +140,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/rooms/{roomId}/tickets/{ticketId}/recover")
-    @Operation(summary = "Recover the original missed ticket in a vacant assigned room")
     public ResponseEntity<@NonNull APIResponse<RoomTicket>> recoverRoom(
             @PathVariable
             UUID roomId,
@@ -167,7 +160,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/reception/tickets/{ticketId}/miss")
-    @Operation(summary = "Mark a called reception ticket missed before registration")
     public ResponseEntity<@NonNull APIResponse<Ticket>> missReception(
             @PathVariable
             UUID ticketId,
@@ -185,7 +177,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/reception/tickets/{ticketId}/recover")
-    @Operation(summary = "Recover a missed reception ticket held by this staff member")
     public ResponseEntity<@NonNull APIResponse<Ticket>> recoverReception(
             @PathVariable
             UUID ticketId,
@@ -202,7 +193,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PutMapping("/room-encounters/{encounterId}/physician")
-    @Operation(summary = "Assign or replace the physician as an operator of this room")
     public ResponseEntity<@NonNull APIResponse<RoomProgress>> assign(
             @PathVariable
             UUID encounterId,
@@ -220,7 +210,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/room-encounters/{encounterId}/arrival")
-    @Operation(summary = "Confirm physical arrival for the called paid room")
     public ResponseEntity<@NonNull APIResponse<RoomProgress>> arrive(
             @PathVariable
             UUID encounterId,
@@ -233,7 +222,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/room-encounters/{encounterId}/start")
-    @Operation(summary = "Start room examination as the currently assigned physician")
     public ResponseEntity<@NonNull APIResponse<RoomProgress>> start(
             @PathVariable
             UUID encounterId,
@@ -247,7 +235,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/room-encounters/{encounterId}/completion")
-    @Operation(summary = "Complete an in-progress room as the assigned physician")
     public ResponseEntity<@NonNull APIResponse<RoomProgress>> complete(
             @PathVariable
             UUID encounterId,
@@ -261,7 +248,6 @@ public class RoomCareController extends BaseController {
     }
 
     @PostMapping("/room-encounters/{encounterId}/skip")
-    @Operation(summary = "Record a patient-requested skip as an operator of this room")
     public ResponseEntity<@NonNull APIResponse<RoomProgress>> skip(
             @PathVariable
             UUID encounterId,
@@ -279,7 +265,6 @@ public class RoomCareController extends BaseController {
     }
 
     @GetMapping("/visits/{visitId}/progress")
-    @Operation(summary = "Read authorized operational progress across a paid visit")
     public ResponseEntity<@NonNull APIResponse<VisitProgress>> progress(
             @PathVariable
             UUID visitId,

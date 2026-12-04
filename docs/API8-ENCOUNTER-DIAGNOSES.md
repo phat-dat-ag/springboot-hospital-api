@@ -42,8 +42,9 @@ maintenance operation.
 
 ## Record the separate conclusion
 
-In Hospital Swagger, select PUT /api/v1/hospital/encounters/{id}/conclusion
-with the assigned DOCTOR token. Use an in-progress encounter.
+Use `PUT /api/v1/hospital/encounters/{id}/conclusion` with the assigned DOCTOR
+token and the in-progress encounter UUID. Use the room encounter UUID for a
+managed visit.
 
 ~~~json
 {"conclusion":"Synthetic visit concluded."}
@@ -52,15 +53,21 @@ with the assigned DOCTOR token. Use an in-progress encounter.
 The field is required, nonblank, and limited to 4,000 characters. The server
 rejects control NUL characters. A successful 200 returns data.conclusion and
 data.updatedAt. PUT replaces the previous conclusion and appends a write
-audit. Use the authorized encounter detail GET to review it. Writes after
-completion return 409. Assessment is the clinical evaluation and reasoning.
-Conclusion is the final clinical summary of the visit. Diagnosis is the
-structured clinical diagnosis. Each is stored independently.
+audit. `GET /api/v1/hospital/encounters/{id}/conclusion` takes no query or body.
+It returns a 200 envelope containing the encounter's conclusion view, omitting
+the conclusion text when unset. The same current assignment and chart read
+rules apply. Writes after completion return `409 CLINICAL_ENCOUNTER_NOT_IN_PROGRESS`.
+Assessment, structured diagnosis, and conclusion are stored independently.
+The conclusion is scoped to the encounter. For managed care it records the
+room's clinical summary. Room completion is a separate request.
 
 ## Complete the encounter
 
 After signing an assessment, recording exactly one active primary diagnosis,
-and recording a conclusion, send PATCH /api/v1/hospital/encounters/{id}/status.
+and recording a conclusion, use `PATCH /api/v1/hospital/encounters/{id}/status`
+for a legacy encounter. For managed care, use the
+[room completion route](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes),
+which also checks required ancillary results.
 
 ~~~json
 {"expectedStatus":"in_progress","status":"completed"}

@@ -387,7 +387,7 @@ Responsibilities:
 - Authenticated principal extraction.
 - Delegation to services.
 - Response construction.
-- OpenAPI documentation.
+- Request-binding metadata used by generated OpenAPI.
 
 Do not put business rules or database access in controllers.
 
@@ -558,7 +558,9 @@ Requirements:
 - Use explicit pagination and sorting.
 - Avoid exposing internal exception details.
 - Document endpoint authorization.
-- Update OpenAPI annotations.
+- Keep OpenAPI operation metadata in the feature files under `config/openapi`,
+  keyed by HTTP method and full path. Follow the [HTTP API documentation checklist](docs/java-code-style.md#http-api-documentation-checklist)
+  whenever an endpoint is added, changed, or removed.
 - Avoid returning unnecessary patient fields.
 - Prevent sensitive response caching where required.
 
@@ -994,7 +996,7 @@ Relevant documentation may include:
 - API-specific guides.
 - Database documentation.
 - Architecture documentation.
-- OpenAPI annotations.
+- Feature OpenAPI metadata in `config/openapi`.
 - Configuration examples.
 - Development roadmap.
 

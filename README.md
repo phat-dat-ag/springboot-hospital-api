@@ -2,7 +2,7 @@
 
 Hospital owns patient charts, doctor profiles, outpatient encounters, and clinical documentation in PostgreSQL. It verifies User-issued access tokens using JWKS. For doctor eligibility it reads current account role and activation from User. Patient charts and doctor assignments stay in Hospital.
 
-Start with the [outpatient workflow and API index](docs/OUTPATIENT-WORKFLOW.md). It links to the current endpoint contracts, provides a synthetic visit walkthrough, and describes the [planned Next.js and multi-clinic workflow](docs/OUTPATIENT-WORKFLOW.md#planned-nextjs-and-multi-clinic-workflow).
+Start with the [Hospital API integration guide](docs/API-INDEX.md) for Swagger UI, authentication, frontend contracts, and the managed workflow order. The [outpatient workflow](docs/OUTPATIENT-WORKFLOW.md) explains room and visit lifecycles and includes the legacy visit walkthrough.
 
 | Topic | Guide |
 | --- | --- |
