@@ -40,6 +40,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.config.Customizer.withDefaults;
@@ -63,11 +64,16 @@ class RequestLoggingServletTest {
             var previous = logger.getLevel();
             logger.setLevel(Level.INFO);
             var events = Collections.synchronizedList(new ArrayList<ILoggingEvent>());
+            var completed = new AtomicInteger();
             var appender = new ListAppender<ILoggingEvent>() {
                 @Override
                 protected void append(ILoggingEvent event) {
                     event.prepareForDeferredProcessing();
                     events.add(event);
+                    if (event.getKeyValuePairs().stream().anyMatch(field ->
+                            field.key.equals("event") && field.value.equals("http.request.completed"))) {
+                        completed.incrementAndGet();
+                    }
                 }
             };
             appender.start();
@@ -82,10 +88,9 @@ class RequestLoggingServletTest {
                 send(client, base + "/escape-probe", "error-id", null, 500);
                 var async = send(client, base + "/async-probe", "async-id", null, 200);
                 assertThat(async.body()).isEqualTo("async-id");
-                for (int i = 0; i < 200 && events.size() < 5; i++) {
+                for (int i = 0; i < 200 && completed.get() < 5; i++) {
                     Thread.sleep(10);
                 }
-                assertThat(events).hasSize(5);
                 var encoder = new StructuredJsonEncoder();
                 encoder.setContext(logger.getLoggerContext());
                 encoder.start();
@@ -95,13 +100,18 @@ class RequestLoggingServletTest {
                     synchronized (events) {
                         for (var event : events) {
                             var node = mapper.readTree(encoder.encode(event));
-                            records.put(node.path("correlationId").asText(), node);
+                            if (node.path("event").asText().equals("http.request.completed")) {
+                                assertThat(records.put(node.path("correlationId").asText(), node)).isNull();
+                                assertThat(node.path("level").asText()).isEqualTo("INFO");
+                            }
                         }
                     }
                     assertThat(records).hasSize(5);
                     assertThat(records.get("sync-id").path("http.route").asText()).isEqualTo("/probe/{id}");
                     assertThat(records.get("unauth-id").path("http.response.status_code").asInt()).isEqualTo(401);
+                    assertThat(records.get("unauth-id").path("stage").asText()).isEqualTo("authentication");
                     assertThat(records.get("forbidden-id").path("http.response.status_code").asInt()).isEqualTo(403);
+                    assertThat(records.get("forbidden-id").path("stage").asText()).isEqualTo("authorization");
                     assertThat(records.get("error-id").path("http.response.status_code").asInt()).isEqualTo(500);
                     assertThat(records.get("error-id").path("http.route").asText()).isEqualTo("/escape-probe");
                     assertThat(records.get("async-id").path("http.route").asText()).isEqualTo("/async-probe");

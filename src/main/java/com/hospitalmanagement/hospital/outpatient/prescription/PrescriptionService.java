@@ -5,6 +5,7 @@ import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientEvidenceDigest;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
@@ -117,6 +118,7 @@ class PrescriptionService {
 
         if ("signed".equals(header.status()) && header.revision() == revision
                 && scope.actor().equals(header.signedBy())) {
+            ApiTrafficLogging.businessDecision("PrescriptionService.sign", "replayed");
             return prescriptionRepository.details(header);
         }
 
@@ -177,6 +179,7 @@ class PrescriptionService {
             if (!Objects.equals(digest, original.digest())) {
                 throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
             }
+            ApiTrafficLogging.businessDecision("PrescriptionService.create", "replayed");
             return new OutpatientWriteResult<>(prescriptionRepository.details(original), true);
         }
 

@@ -229,8 +229,15 @@ class UserServiceClientTest {
     void upstreamErrorsKeepExistingErrorContractWithoutLoggingBodies(int upstreamStatus, CapturedOutput output) {
         status = upstreamStatus;
         body = "{\"message\":\"private-upstream-details\"}";
-        assertFailure();
-        assertThat(output.getAll()).doesNotContain("private-upstream-details");
+        MDC.put("correlationId", "fixture-upstream-failure");
+        try {
+            assertFailure();
+        } finally {
+            MDC.remove("correlationId");
+        }
+        assertThat(correlation.get()).isEqualTo("fixture-upstream-failure");
+        assertThat(output.getAll()).contains("Dependency call returned")
+                .doesNotContain("private-upstream-details", ID.toString());
     }
 
     @ParameterizedTest

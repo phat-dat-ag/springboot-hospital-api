@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import java.time.Instant;
 
 import com.hospitalmanagement.hospital.security.jwks.CallerMetadataInterceptor;
+import com.hospitalmanagement.hospital.logging.DependencyLogging;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 
@@ -25,8 +26,14 @@ import org.springframework.boot.restclient.RestTemplateBuilder;
 @EnableConfigurationProperties(JwtSecurityProperties.class)
 public class JwtDecoderConfig {
     @Bean
-    public JwtDecoder jwtDecoder(JwtSecurityProperties properties, CallerMetadataInterceptor caller, RestTemplateBuilder builder) {
-        RestTemplate jwksHttp = builder.additionalInterceptors(caller).build();
+    public JwtDecoder jwtDecoder(
+            JwtSecurityProperties properties,
+            CallerMetadataInterceptor caller,
+            RestTemplateBuilder builder
+    ) {
+        RestTemplate jwksHttp = builder
+                .additionalInterceptors(caller, new DependencyLogging("jwks", "refreshVerificationKeys"))
+                .build();
         NimbusJwtDecoder decoder = NimbusJwtDecoder
                 .withJwkSetUri(properties.jwkSetUri())
                 .restOperations(jwksHttp)

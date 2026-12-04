@@ -706,6 +706,10 @@ Do not modify append-only clinical audit history.
 ## 18. Logging and Observability
 
 Reuse the existing structured logging and observability infrastructure.
+For API and service changes, follow the
+[INFO logging checklist](docs/DEVELOPMENT.md#info-logging-checklist).
+Use the existing correlation and trace context and verify new or changed
+events with synthetic data at INFO.
 
 Preserve:
 

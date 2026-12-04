@@ -9,6 +9,7 @@ import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
 import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
 import com.hospitalmanagement.hospital.encounter.service.CompletionRequirements;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.CashierAssignmentRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
@@ -106,9 +107,11 @@ public class RoomCareService {
                 throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
             }
 
-            return Optional.of(roomCareStore.findTicket(room, original.ticketId())
+            RoomTicket replay = roomCareStore.findTicket(room, original.ticketId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT))
-                    .progress().ticket());
+                    .progress().ticket();
+            ApiTrafficLogging.businessDecision("RoomCareService.call", "replayed");
+            return Optional.of(replay);
         }
 
         requireVacant(room);
@@ -116,6 +119,7 @@ public class RoomCareService {
         var next = roomCareStore.next(room, LocalDate.now(clinicClock));
 
         if (next.isEmpty()) {
+            ApiTrafficLogging.businessDecision("RoomCareService.call", "queue_empty");
             return Optional.empty();
         }
 

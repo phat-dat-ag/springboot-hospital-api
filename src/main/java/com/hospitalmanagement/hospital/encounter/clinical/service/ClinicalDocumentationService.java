@@ -39,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import com.hospitalmanagement.hospital.logging.PersistenceLogging;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -291,15 +292,19 @@ public class ClinicalDocumentationService {
         Context scope = scope(id, authentication, true);
 
         try {
-            Instant updatedAt = jdbc.sql("""
-                            UPDATE medical_encounters SET clinical_conclusion = :conclusion
-                            WHERE id = :id AND status = 'in_progress'
-                            RETURNING updated_at
-                            """)
-                    .param("conclusion", conclusion)
-                    .param("id", id)
-                    .query(OffsetDateTime.class)
-                    .optional()
+            var updated = PersistenceLogging.observeWrite(
+                    "ClinicalDocumentationService.updateConclusion",
+                    () -> jdbc.sql("""
+                                    UPDATE medical_encounters SET clinical_conclusion = :conclusion
+                                    WHERE id = :id AND status = 'in_progress'
+                                    RETURNING updated_at
+                                    """)
+                            .param("conclusion", conclusion)
+                            .param("id", id)
+                            .query(OffsetDateTime.class)
+                            .optional()
+            );
+            Instant updatedAt = updated
                     .orElseThrow(() -> new BusinessException(
                             ErrorCode.CLINICAL_ENCOUNTER_NOT_IN_PROGRESS
                     ))

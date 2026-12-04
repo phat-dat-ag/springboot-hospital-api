@@ -6,6 +6,7 @@ import com.hospitalmanagement.hospital.common.response.APIError;
 import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.doctor.service.DoctorEligibility;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.CashierAssignmentRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientEvidenceDigest;
@@ -136,6 +137,7 @@ class FinalizationService {
                     && request.reviewToken().equals(stored.reviewToken())
                     && conclusion.equals(stored.view().conclusion())) {
                 auditRead(visit, actor, "outpatient_finalization_replayed");
+                ApiTrafficLogging.businessDecision("FinalizationService.confirm", "replayed");
                 return new OutpatientWriteResult<>(stored.view(), true);
             }
             throw new BusinessException(ErrorCode.OUTPATIENT_FINALIZATION_CONFLICT);

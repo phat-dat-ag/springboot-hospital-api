@@ -3,6 +3,7 @@ package com.hospitalmanagement.hospital.outpatient.ancillary;
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CatalogService;
@@ -66,6 +67,7 @@ class AncillaryWorkService {
                 throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
             }
 
+            ApiTrafficLogging.businessDecision("AncillaryWorkService.create", "replayed");
             return new OutpatientWriteResult<>(original, true);
         }
 

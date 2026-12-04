@@ -84,16 +84,6 @@ public class PatientServiceImpl implements PatientService {
                     && !StringUtils.hasText(contact.email())
                     && !StringUtils.hasText(contact.addressText())
             ) {
-                log.warn(
-                        "Patient contact validation failed: "
-                                + "reason={}, contactType={}, phone={}, email={}, addressText={}",
-                        ErrorCode.CONTACT_DETAILS_REQUIRED,
-                        contact.contactType(),
-                        contact.phone(),
-                        contact.email(),
-                        contact.addressText()
-                );
-
                 throw new BusinessException(
                         ErrorCode.CONTACT_DETAILS_REQUIRED
                 );
@@ -102,14 +92,6 @@ public class PatientServiceImpl implements PatientService {
             if (contact.contactType() != ContactType.SELF
                     && !StringUtils.hasText(contact.contactName())
             ) {
-                log.warn(
-                        "Patient contact validation failed: "
-                                + "reason={}, contactType={}, contactName={}",
-                        ErrorCode.CONTACT_NAME_REQUIRED,
-                        contact.contactType(),
-                        contact.contactName()
-                );
-
                 throw new BusinessException(
                         ErrorCode.CONTACT_NAME_REQUIRED
                 );
@@ -118,13 +100,6 @@ public class PatientServiceImpl implements PatientService {
             if (contact.isPrimary()
                     && !primaryContactTypes.add(contact.contactType())
             ) {
-                log.warn(
-                        "Patient contact validation failed: "
-                                + "reason={}, contactType={}",
-                        ErrorCode.DUPLICATE_PRIMARY_CONTACT,
-                        contact.contactType()
-                );
-
                 throw new BusinessException(
                         ErrorCode.DUPLICATE_PRIMARY_CONTACT
                 );

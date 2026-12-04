@@ -16,6 +16,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -42,6 +43,16 @@ public class GlobalExceptionHandler {
             BusinessException ex
     ) {
         ErrorCode errorCode = ex.getErrorCode();
+        stage(switch (errorCode) {
+            case CLINICAL_DOCUMENTATION_FAILED, ENCOUNTER_CHANGE_FAILED,
+                    ENCOUNTER_REGISTRATION_FAILED, PATIENT_ACCESS_LOG_FAILED -> "persistence";
+            case DOCTOR_ACCOUNT_UNAVAILABLE, USER_INVALID_RESPONSE, USER_INVALID_ROLE -> "dependency";
+            default -> switch (errorCode.getStatus().value()) {
+                case 401 -> "authentication";
+                case 403 -> "authorization";
+                default -> "business";
+            };
+        });
 
         return buildErrorResponse(
                 errorCode,
@@ -55,6 +66,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull APIResponse<Void>> handleValidationException(
             MethodArgumentNotValidException ex
     ) {
+        stage("validation");
+        var invalidFields = ex.getBindingResult().getFieldErrors().stream()
+                .limit(8)
+                .map(error -> safeValidationLabel(error.getField(), error.getCode()))
+                .toList();
+        log.atInfo()
+                .addKeyValue("event", "http.request.validation_failed")
+                .addKeyValue("stage", "validation")
+                .addKeyValue("validation.violations", invalidFields)
+                .log("Request body validation failed");
+
         List<APIError.ErrorDetail> details =
                 ex.getBindingResult()
                         .getFieldErrors()
@@ -80,6 +102,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull APIResponse<Void>> handleConstraintViolation(
             ConstraintViolationException ex
     ) {
+        stage("validation");
+        var invalidFields = ex.getConstraintViolations().stream()
+                .limit(8)
+                .map(violation -> safeValidationLabel(
+                        violation.getPropertyPath().toString(),
+                        violation.getConstraintDescriptor().getAnnotation()
+                                .annotationType().getSimpleName()
+                ))
+                .toList();
+        log.atInfo()
+                .addKeyValue("event", "http.request.validation_failed")
+                .addKeyValue("stage", "validation")
+                .addKeyValue("validation.violations", invalidFields)
+                .log("Request parameter validation failed");
+
         List<APIError.ErrorDetail> details =
                 ex.getConstraintViolations()
                         .stream()
@@ -102,6 +139,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull APIResponse<Void>> handleInvalidRequestBody(
             HttpMessageNotReadableException ex
     ) {
+        stage("request_binding");
         var invalidEnum = unreadableRequestDetails.invalidEnum(ex);
         if (invalidEnum.isPresent()) {
             var details = invalidEnum.get();
@@ -136,6 +174,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull APIResponse<Void>> handleMethodNotAllowed(
             HttpRequestMethodNotSupportedException ex
     ) {
+        stage("routing");
         return buildErrorResponse(
                 ErrorCode.METHOD_NOT_ALLOWED,
                 ErrorCode.METHOD_NOT_ALLOWED.getMessage(),
@@ -148,6 +187,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull APIResponse<Void>> handleResourceNotFound(
             NoResourceFoundException ex
     ) {
+        stage("routing");
         return buildErrorResponse(
                 ErrorCode.RESOURCE_NOT_FOUND,
                 ErrorCode.RESOURCE_NOT_FOUND.getMessage(),
@@ -160,7 +200,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<@NonNull APIResponse<Void>> handleDataIntegrityViolation(
             DataIntegrityViolationException ex
     ) {
-
+        stage("persistence");
         return buildErrorResponse(
                 ErrorCode.INVALID_REQUEST,
                 "The request conflicts with existing data",
@@ -174,6 +214,12 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request
     ) {
+        if (ex instanceof MissingRequestHeaderException missing) {
+            bindingFailure(missing.getHeaderName(), "MISSING_HEADER");
+        } else {
+            stage("unexpected");
+        }
+
         if (!RequestLoggingFilter.recordHandledFailure(request, ex)) {
             log.error("Unexpected application error", ex);
         }
@@ -191,6 +237,8 @@ public class GlobalExceptionHandler {
         String field = ex instanceof MissingServletRequestParameterException missing
                 ? missing.getParameterName()
                 : ((MethodArgumentTypeMismatchException) ex).getName();
+        bindingFailure(field, ex instanceof MissingServletRequestParameterException
+                ? "MISSING_PARAMETER" : "TYPE_MISMATCH");
         return buildErrorResponse(
                 ErrorCode.INVALID_REQUEST,
                 ErrorCode.INVALID_REQUEST.getMessage(),
@@ -198,6 +246,29 @@ public class GlobalExceptionHandler {
                         field, "INVALID_FIELD", "Missing or invalid parameter value"
                 )))
         );
+    }
+
+    private static void bindingFailure(String field, String rule) {
+        stage("request_binding");
+        log.atInfo()
+                .addKeyValue("event", "http.request.validation_failed")
+                .addKeyValue("stage", "request_binding")
+                .addKeyValue("validation.violations", List.of(safeValidationLabel(field, rule)))
+                .log("Request binding failed");
+    }
+
+    private static String safeValidationLabel(String field, String rule) {
+        boolean safeField = field != null && field.length() <= 128
+                && field.matches("[A-Za-z][A-Za-z0-9_-]*(?:\\[\\d{1,6}\\]|\\.[A-Za-z][A-Za-z0-9_]*)*");
+        boolean safeRule = rule != null && rule.length() <= 40 && rule.matches("[A-Za-z0-9_]+");
+        return (safeField ? field : "request") + ":" + (safeRule ? rule : "INVALID_FIELD");
+    }
+
+    private static void stage(String stage) {
+        if (RequestContextHolder.getRequestAttributes()
+                instanceof ServletRequestAttributes attributes) {
+            RequestLoggingFilter.recordFailureStage(attributes.getRequest(), stage);
+        }
     }
 
     // Shared response builder

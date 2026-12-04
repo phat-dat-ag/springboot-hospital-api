@@ -3,6 +3,7 @@ package com.hospitalmanagement.hospital.outpatient.intake;
 import com.hospitalmanagement.hospital.common.exception.BusinessException;
 import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.encounter.repository.OpenEncounterLookup;
+import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.CashierAssignmentRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
@@ -163,6 +164,7 @@ public class OutpatientIntakeService {
                             new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT)
                     );
 
+            ApiTrafficLogging.businessDecision("OutpatientIntakeService.confirm", "replayed");
             return new OutpatientWriteResult<>(
                     view(visit, intakeStore.findRooms(visitId), null, original),
                     true
@@ -229,6 +231,7 @@ public class OutpatientIntakeService {
             throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
         }
 
+        ApiTrafficLogging.businessDecision("OutpatientIntakeService.register", "replayed");
         return new OutpatientWriteResult<>(review(visit, rooms), true);
     }
 

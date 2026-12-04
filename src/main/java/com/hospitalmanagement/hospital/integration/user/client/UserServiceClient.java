@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
@@ -61,8 +62,10 @@ public class UserServiceClient {
                 || user.isActivated() == null
                 || !user.isActivated().isBoolean()
         ) {
-            log.atWarn()
+            log.atInfo()
                     .addKeyValue("event", "dependency.user.invalid_identity")
+                    .addKeyValue("stage", "dependency")
+                    .addKeyValue("operation", "getAccountWithValidRole")
                     .log("User Service returned incomplete or invalid account identity");
 
             throw new BusinessException(ErrorCode.USER_INVALID_ROLE);
@@ -84,19 +87,10 @@ public class UserServiceClient {
                     .uri(properties.getUser().getUser() + "/{id}", userId)
                     .retrieve()
                     .body(UserLookupResponse.class);
-        } catch (RestClientResponseException restClientResponseException) {
-            log.warn(
-                    "User Service request failed, RestClientResponseException={}",
-                    restClientResponseException.getMessage()
-            );
-
+        } catch (RestClientResponseException | ResourceAccessException failure) {
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR);
-        } catch (RestClientException restClientException) {
-            log.warn(
-                    "User Service request failed, RestClientException={}",
-                    restClientException.getMessage()
-            );
-
+        } catch (RestClientException failure) {
+            invalidResponse("response_decode_failed", failure.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR);
         }
 
@@ -104,7 +98,7 @@ public class UserServiceClient {
                 || response.user() == null
                 || !userId.equals(response.user().id())
         ) {
-            log.warn("User Service returned an invalid user response");
+            invalidResponse("identity_mismatch_or_missing", null);
 
             throw new BusinessException(ErrorCode.USER_INVALID_RESPONSE);
         }
@@ -112,9 +106,23 @@ public class UserServiceClient {
         return response.user();
     }
 
+    private static void invalidResponse(String outcome, String type) {
+        var event = log.atInfo()
+                .addKeyValue("event", "dependency.user.invalid_response")
+                .addKeyValue("stage", "dependency")
+                .addKeyValue("operation", "lookupAccount")
+                .addKeyValue("outcome", outcome);
+        if (type != null) {
+            event.addKeyValue("upstream.errorType", type);
+        }
+        event.log("User Service response could not be used");
+    }
+
     public record AccountIdentity(
             UUID id,
+
             boolean isActivated,
+
             int role
     ) {
     }
@@ -126,11 +134,17 @@ public class UserServiceClient {
 
     private record UserAccount(
             UUID id,
+
             String username,
+
             String email,
+
             JsonNode isActivated,
+
             LocalDateTime createdAt,
+
             LocalDateTime updatedAt,
+
             JsonNode role
     ) {
     }

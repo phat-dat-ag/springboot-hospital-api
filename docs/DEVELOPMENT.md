@@ -26,6 +26,114 @@ After enabling the encounter gate, run `.\mvnw.cmd -B -ntp '-Dtest=OutpatientReg
 
 The regular suite includes controller and service tests, local User HTTP fixtures, and local JWKS JWT fixtures. The gated suites create test records, and some install test failure triggers. Use the database names enforced by the tests. Earlier results in the feature guides are historical. The Phase 0 checks are described in the outpatient data model.
 
+## Investigate a Hospital request at INFO
+
+Keep the application at `INFO`. Copy `X-Correlation-ID` from the Hospital
+response. Hospital accepts one opaque ID of up to 64 ASCII letters, digits,
+periods, underscores, or hyphens, starting with a letter or digit. Missing,
+duplicate, or invalid IDs are replaced with a UUID. Use a fresh value for each
+request. The ID is caller-controlled and carries no identity or access rights.
+
+In OpenSearch Dashboards, open **Discover**, select `springboot-*-logs*`,
+choose the incident's time range, and search for
+`service: "hospital-api" AND correlationId: "fixture-logging-write"`.
+Sort by `@timestamp` ascending. Remove the service filter to see matching User
+and JWKS events. When `traceId` is present, use it in Grafana Tempo to inspect
+exported spans. Trace sampling can leave an INFO trail without a stored trace.
+The rolling JSON files under `${APP_LOG_DIR}/spool` and console output use the
+same schema. The parent project's [OpenSearch guide](../../observability/opensearch/README.md)
+describes the deployment-specific ports and saved search.
+
+The filter logs `http.request.started` before security and
+`http.request.completed` once with the final status and total `durationMs`.
+`UNMATCHED` is the start-stage fallback before Spring MVC selects a handler.
+`http.request.matched` supplies the route template and handler name once
+available. Early authentication and authorization failures are classified by
+status even when the handler never runs. A 5xx can also emit the distinct
+`http.request.server_error` alert with one bounded, message-free application
+stack. Use the INFO completion to find the failure stage and error code.
+
+| Event | How to read it |
+| --- | --- |
+| `http.request.body_parsed` | The body decoded. A few operations expose only controlled enum values, flags, or collection sizes. Validation can still fail afterward. |
+| `http.request.validation_failed` | Up to eight schema-owned field and rule labels. Unreadable enums can also expose their server-defined allowed values on completion. |
+| `hospital.workflow.decision` | A named business decision such as `replayed`, `queue_empty`, `no_patient_due`, `existing_balance`, or `funded`. Check the final response and transaction outcome before treating the action as successful. |
+| `hospital.database.operation` | Repository or named operation, read/write/lock classification, elapsed milliseconds, and known outcome. `returned` means the call returned. Spring Data writes can still be pending flush. Counts are from materialized results or existing update return values. Failures can include exception class and SQLSTATE. |
+| `hospital.transaction.completed` | Spring's observed `committed`, `rolled_back`, or `unknown` result for a transaction seen at a database call. `durationMs` spans the first observed operation through transaction completion. A committed replay can be read-only or leave existing records intact. |
+| `hospital.dependency.completed` | User account lookup, JWKS adapter lookup, or JWT key refresh. The event records the HTTP result or transport failure before payload decoding. Existing error mapping and cache behavior still apply. |
+| `http.response.prepared` | A Hospital success envelope was prepared. Read the operation and any allowlisted state or count. HTTP delivery is confirmed separately by the final status. |
+
+Database events represent repository calls, which can encompass several SQL
+statements. They are deduplicated by operation for each request, with up to 32
+distinct successful calls and four failures. `database.eventsOmitted` counts
+repeats and events over the cap. The first call's result is shown for any
+repeated operation. A missing count means the application did not already
+have one. The logs omit bind values, SQL text, raw exception messages, request
+and response bodies, credentials, idempotency values, patient identifiers,
+clinical content, and payment instrument details. Existing structured caller
+metadata is bounded and self-reported. Clinical audits and financial ledgers
+remain the authoritative records for clinical access and money movements.
+
+### Successful reception ticket
+
+A staff request to `POST /api/v1/hospital/outpatient/reception/tickets` creates
+a waiting ticket. These abbreviated synthetic events show the safe input,
+statement, commit, and HTTP result. Search for `fixture-logging-write`.
+
+```jsonl
+{"level":"INFO","correlationId":"fixture-logging-write","event":"http.request.started","http.request.method":"POST","http.route":"UNMATCHED"}
+{"level":"INFO","correlationId":"fixture-logging-write","event":"http.request.body_parsed","operation":"OutpatientIntakeController.issue","queue.category":"BHYT"}
+{"level":"INFO","correlationId":"fixture-logging-write","event":"hospital.database.operation","operation":"ReceptionQueueStore.issue","database.operationType":"write","outcome":"returned","durationMs":4}
+{"level":"INFO","correlationId":"fixture-logging-write","event":"hospital.transaction.completed","operation":"ReceptionService.issue","outcome":"committed","durationMs":11}
+{"level":"INFO","correlationId":"fixture-logging-write","event":"http.request.completed","http.route":"/api/v1/hospital/outpatient/reception/tickets","http.response.status_code":201,"durationMs":18,"outcome":"success"}
+```
+
+### Rejected ticket retry
+
+The same request ID with a different queue produces `409`. Search for
+`fixture-logging-conflict`. The lookup found a ticket and the transaction
+rolled back. The completion locates the rejection at the business stage.
+The request ID used to detect the conflict stays out of the log.
+
+```jsonl
+{"level":"INFO","correlationId":"fixture-logging-conflict","event":"hospital.database.operation","operation":"ReceptionQueueStore.find","database.operationType":"read","outcome":"found","durationMs":1}
+{"level":"INFO","correlationId":"fixture-logging-conflict","event":"hospital.transaction.completed","operation":"ReceptionService.issue","outcome":"rolled_back","durationMs":4}
+{"level":"INFO","correlationId":"fixture-logging-conflict","event":"http.request.completed","http.route":"/api/v1/hospital/outpatient/reception/tickets","http.response.status_code":409,"errorCode":"OUTPATIENT_REQUEST_CONFLICT","stage":"business","durationMs":8}
+```
+
+### INFO logging checklist
+
+1. Use the existing correlation ID and framework-owned W3C trace context.
+   Preserve the same context through errors, permitted dispatches, and managed
+   dependency clients.
+2. Record meaningful success, rejection, and failure stages at INFO. Reuse
+   request completion, repository observation, and transaction callbacks.
+   Name a business decision explicitly when callers otherwise cannot tell
+   which branch ran. Keep server error alerts distinct from completion.
+3. Define explicit allowlists for request, query, and response summaries. Use
+   server-defined labels, enum values, stable repository methods, and counts
+   already available. Add approved structured fields to `StructuredJsonEncoder`.
+4. Omit sensitive values, raw exception messages, additional database reads,
+   duplicate events, and per-row diagnostics. Preserve audit and ledger
+   obligations. Distinguish a returned write from a committed transaction.
+5. Verify production JSON with synthetic markers when adding or changing an
+   event. Check correlation, routing, level, duration, outcomes, and the
+   absence of sensitive values. Exercise the failure path as well as success.
+
+Run the logging and dependency tests from Hospital in PowerShell.
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=RequestLoggingFilterTest,RequestLoggingServletTest,StructuredJsonEncoderTest,TracingIntegrationTest,UserServiceClientTest,JwksServiceClientTest' test
+```
+
+Set `CLINICAL_INTAKE_TESTS=true` with the dedicated database variables above
+to verify the PostgreSQL-backed write, read count, conflict rollback, and
+replay. Use a fresh synthetic `clinical_intake_test` database.
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=OutpatientIntakeIntegrationTest' test
+```
+
 ### Verify generated API documentation
 
 After starting Hospital with disposable dependencies, fetch the current
