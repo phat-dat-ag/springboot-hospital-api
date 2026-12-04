@@ -23,6 +23,19 @@ public interface MedicalEncounterRepository extends JpaRepository<@NonNull Medic
             """)
     Optional<MedicalEncounter> findByIdForUpdate(@Param("id") UUID id);
 
+    @Query("""
+            select encounter.visitId from MedicalEncounter encounter
+            where encounter.id = :id and encounter.roomId is not null
+            """)
+    Optional<UUID> findManagedVisitId(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select encounter from MedicalEncounter encounter
+            where encounter.id = :id and encounter.roomId is not null
+            """)
+    Optional<MedicalEncounter> findManagedForUpdate(@Param("id") UUID id);
+
     @Query(value = """
             SELECT EXISTS (
                 SELECT 1 FROM clinical_notes

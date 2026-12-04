@@ -65,8 +65,11 @@ public enum ErrorCode {
     ENCOUNTER_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST, "Schedule is outside the supported clinic dates"),
 
     OUTPATIENT_ACCESS_DENIED(HttpStatus.FORBIDDEN, "Outpatient action is not authorized"),
+    OUTPATIENT_ROOM_BUSY(HttpStatus.CONFLICT, "The room is already serving a ticket"),
+    OUTPATIENT_RECEPTION_BUSY(HttpStatus.CONFLICT, "Finish the current reception service first"),
+    OUTPATIENT_ROOM_STATE(HttpStatus.CONFLICT, "The room state has changed; refresh the visit"),
     OUTPATIENT_REQUEST_CONFLICT(HttpStatus.CONFLICT, "Request conflicts with its original use"),
-    OUTPATIENT_TICKET_STATE(HttpStatus.CONFLICT, "Reception ticket is not eligible for this action"),
+    OUTPATIENT_TICKET_STATE(HttpStatus.CONFLICT, "Ticket is not eligible for this action"),
     OUTPATIENT_QUEUE_CATEGORY(
             HttpStatus.CONFLICT, "Payment category differs from the reception queue"
     ),

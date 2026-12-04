@@ -13,6 +13,7 @@ import com.hospitalmanagement.hospital.doctor.repository.DoctorRepository;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterStatusHistoryRepository;
 import com.hospitalmanagement.hospital.encounter.repository.MedicalEncounterRepository;
 import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
+import com.hospitalmanagement.hospital.encounter.service.CompletionRequirements;
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
 import com.hospitalmanagement.hospital.encounter.service.EncounterTransitions;
 import com.hospitalmanagement.hospital.patient.entity.ClinicalAuditLog;
@@ -195,29 +196,16 @@ public class EncounterStatusServiceImpl implements EncounterStatusService {
             MedicalEncounter encounter,
             Instant instant
     ) {
-        if (encounter.getStartedAt() == null
-                || instant.isBefore(encounter.getStartedAt())
-        ) {
-            throw rejected(ErrorCode.ENCOUNTER_START_REQUIRED);
-        }
-
-        if (!medicalEncounterRepository.hasSignedAssessment(id)) {
-            throw rejected(ErrorCode.ENCOUNTER_SIGNED_ASSESSMENT_REQUIRED);
-        }
-
-        if (medicalEncounterRepository.countActivePrimaryDiagnoses(id) != 1) {
-            throw rejected(ErrorCode.ENCOUNTER_PRIMARY_DIAGNOSIS_REQUIRED);
-        }
-
-        String conclusion = encounter.getClinicalConclusion();
-
-        if (conclusion == null
-                || conclusion.codePoints().noneMatch(
-                point -> !Character.isWhitespace(point)
-                        && !Character.isSpaceChar(point)
-        )
-        ) {
-            throw rejected(ErrorCode.ENCOUNTER_CONCLUSION_REQUIRED);
+        try {
+            CompletionRequirements.require(
+                    medicalEncounterRepository,
+                    id,
+                    encounter.getStartedAt(),
+                    encounter.getClinicalConclusion(),
+                    instant
+            );
+        } catch (BusinessException failure) {
+            throw rejected(failure.getErrorCode());
         }
     }
 

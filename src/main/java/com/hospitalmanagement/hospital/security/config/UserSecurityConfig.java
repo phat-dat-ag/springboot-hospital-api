@@ -180,6 +180,20 @@ public class UserSecurityConfig {
                         "/api/v1/hospital/outpatient/examination-rates/"
                 ).hasRole("ADMIN")
 
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/hospital/outpatient/room-encounters/*/start",
+                        "/api/v1/hospital/outpatient/room-encounters/*/completion"
+                ).hasRole("DOCTOR")
+
+                .requestMatchers(
+                        HttpMethod.GET, "/api/v1/hospital/outpatient/visits/*/progress"
+                ).hasAnyRole("STAFF", "DOCTOR")
+
+                .requestMatchers(
+                        HttpMethod.HEAD, "/api/v1/hospital/outpatient/visits/*/progress"
+                ).hasAnyRole("STAFF", "DOCTOR")
+
                 .requestMatchers("/api/v1/hospital/outpatient/**").hasRole("STAFF")
                 .requestMatchers("/api/v1/hospital/**").hasAnyRole("USER", "ADMIN")
                 .anyRequest().authenticated());

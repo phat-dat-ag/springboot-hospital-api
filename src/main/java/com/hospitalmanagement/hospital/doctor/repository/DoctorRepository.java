@@ -24,6 +24,12 @@ public interface DoctorRepository
     )
     Optional<UUID> findActiveIdByAccount(@Param("account") UUID account);
 
+    @Query("""
+            select d.externalUserId from Doctor d
+            where d.id = :id and d.deletedAt is null and d.externalUserId is not null
+            """)
+    Optional<UUID> findActiveAccountById(@Param("id") UUID id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select doctor from Doctor doctor where doctor.id = :id")
     Optional<Doctor> findByIdForUpdate(@Param("id") UUID id);

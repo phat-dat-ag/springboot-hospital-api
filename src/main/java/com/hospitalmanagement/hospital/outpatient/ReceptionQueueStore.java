@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -19,7 +20,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ReceptionQueueStore {
     private static final String TICKET_QUERY = """
-            SELECT t.id, c.reception_queue, c.clinic_date, t.ticket_number, t.status,
+            SELECT t.id, c.reception_queue, c.clinic_date, t.ticket_number, t.status, t.changed_at,
                    t.visit_id, t.changed_by_user_id, t.reason
             FROM outpatient_tickets t
             JOIN outpatient_queue_counters c ON c.id = t.counter_id
@@ -119,6 +120,19 @@ public class ReceptionQueueStore {
                 .update();
     }
 
+    boolean isServing(UUID actor) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM outpatient_tickets
+                            WHERE room_id IS NULL AND status = 'serving'
+                                AND changed_by_user_id = :actor
+                        )
+                        """)
+                .param("actor", actor)
+                .query(Boolean.class)
+                .single();
+    }
+
     void transition(UUID id, String status, UUID actor, String reason) {
         jdbc.sql("""
                         UPDATE outpatient_tickets
@@ -151,7 +165,8 @@ public class ReceptionQueueStore {
                 ReceptionQueue.valueOf(row.getString("reception_queue").toUpperCase(Locale.ROOT)),
                 row.getObject("clinic_date", LocalDate.class),
                 row.getLong("ticket_number"),
-                row.getString("status")
+                row.getString("status"),
+                row.getObject("changed_at", OffsetDateTime.class).toInstant()
         );
 
         return new TicketState(

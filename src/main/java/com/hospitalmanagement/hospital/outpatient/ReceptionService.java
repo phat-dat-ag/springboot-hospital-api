@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -55,6 +56,7 @@ public class ReceptionService {
     public Optional<Ticket> callNext(TicketCommand request, UUID actor) {
         UUID id = request.requestId();
 
+        store.lockRequest("reception-desk", actor.toString());
         store.lockRequest("reception-call", id.toString());
 
         var previous = queue.findCall(id);
@@ -80,6 +82,42 @@ public class ReceptionService {
         queue.recordCall(id, next.get(), actor);
 
         return Optional.of(get(next.get()));
+    }
+
+    @Transactional
+    public Ticket changeMissedState(
+            UUID id,
+            Instant expectedChangedAt,
+            boolean recover,
+            UUID actor
+    ) {
+        store.lockRequest("reception-desk", actor.toString());
+        TicketState state = required(id, true);
+
+        if (!state.changedBy().equals(actor)) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED);
+        }
+
+        String expectedStatus = recover ? "missed" : "serving";
+
+        if (state.visitId() != null
+                || !expectedStatus.equals(state.ticket().status())
+                || !state.ticket().changedAt().equals(expectedChangedAt)
+        ) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_TICKET_STATE);
+        }
+
+        if (recover) {
+            if (queue.isServing(actor)) {
+                throw new BusinessException(ErrorCode.OUTPATIENT_RECEPTION_BUSY);
+            }
+
+            queue.transition(id, "serving", actor, "reception_missed_recovered");
+        } else {
+            queue.transition(id, "missed", actor, "reception_patient_absent");
+        }
+
+        return get(id);
     }
 
     @Transactional
