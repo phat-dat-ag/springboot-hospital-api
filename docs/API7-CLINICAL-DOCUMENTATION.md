@@ -25,7 +25,7 @@ the JSON bodies described below.
 | --- | --- | --- |
 | POST /vitals | 201 | Recorded vital set, measurement time, created time and ID |
 | GET /vitals | 200 | Bounded list of vital sets |
-| POST /notes | 201 | New assessment draft with revision |
+| POST /notes | 201 | New assessment or patient-report draft with revision |
 | GET /notes | 200 | Bounded list of note summaries without bodies |
 | GET /notes/{noteId} | 200 | Note body, author, type, status, timestamps and revision |
 | PATCH /notes/{noteId} | 200 | Updated draft and new revision |
@@ -56,7 +56,11 @@ deletion and delegation to STAFF are outside this slice.
 ## Draft, review, and sign
 
 Create a draft with a nonblank content string up to 10,000 characters. The
-server sets type assessment, author and draft status. On edit, send both
+server sets the author and draft status. The optional `type` defaults to
+`assessment`. Use `patient_report` for symptoms, the reason for the visit or
+history reported by the patient. Sign a patient-report note to keep it visible
+after encounter completion. Completion still requires a signed assessment.
+On edit, send both
 content and expectedRevision. To sign, send only expectedRevision from the
 exact draft response the doctor reviewed. The revision must be 64 lowercase hexadecimal characters. The opaque revision is derived
 from the persisted note ID, update instant, status and content.

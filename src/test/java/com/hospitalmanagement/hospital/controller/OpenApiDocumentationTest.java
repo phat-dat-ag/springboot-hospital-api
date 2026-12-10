@@ -82,6 +82,24 @@ class OpenApiDocumentationTest {
     private ObjectMapper objectMapper;
 
     @Test
+    void phase43DocumentsTheRoomAndChartContracts() throws Exception {
+        String root = "$.paths['/api/v1/hospital";
+        String room = root + "/outpatient/room-encounters/{encounterId}";
+        String templates = root + "/conclusion-templates'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(room + "/pause'].post.requestBody.required").value(true))
+                .andExpect(jsonPath(room + "/resume'].post.responses['409']").exists())
+                .andExpect(jsonPath(templates + ".responses['200'].content").exists())
+                .andExpect(jsonPath("$.components.schemas.PauseRoom.properties.orderIds").exists())
+                .andExpect(jsonPath("$.components.schemas.AwaitedResults.properties.readyToResume")
+                        .exists())
+                .andExpect(jsonPath("$.components.schemas.UpdateConclusion.properties.templateCode")
+                        .exists());
+    }
+
+    @Test
     void phase42DocumentsIdentityAndRosterRoutes() throws Exception {
         String paths = "$.paths['/api/v1/hospital";
         String reception = paths + "/outpatient/reception/tickets/{ticketId}";

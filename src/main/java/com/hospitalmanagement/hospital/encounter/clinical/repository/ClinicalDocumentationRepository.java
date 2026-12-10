@@ -1,5 +1,6 @@
 package com.hospitalmanagement.hospital.encounter.clinical.repository;
 
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.ConclusionTemplate;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Note;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.NoteSummary;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.VitalMeasurements;
@@ -71,16 +72,38 @@ public class ClinicalDocumentationRepository {
                 .list();
     }
 
-    public Note insertNote(UUID encounter, UUID doctor, String content) {
+    public Note insertNote(UUID encounter, UUID doctor, String type, String content) {
         return jdbc.sql("""
                         INSERT INTO clinical_notes (encounter_id, author_doctor_id, note_type, content)
-                        VALUES (:encounter, :doctor, 'assessment', :content) RETURNING *
+                        VALUES (:encounter, :doctor, :type, :content) RETURNING *
                         """)
                 .param("encounter", encounter)
                 .param("doctor", doctor)
+                .param("type", type)
                 .param("content", content)
                 .query(ClinicalDocumentationRepository::note)
                 .single();
+    }
+
+    public List<ConclusionTemplate> conclusionTemplates(long offset, int limit) {
+        return jdbc.sql("""
+                        SELECT code, template_text AS text FROM clinical_conclusion_templates
+                        WHERE is_active ORDER BY code LIMIT :limit OFFSET :offset
+                        """)
+                .param("offset", offset)
+                .param("limit", limit)
+                .query(ConclusionTemplate.class)
+                .list();
+    }
+
+    public Optional<ConclusionTemplate> activeTemplateForShare(String code) {
+        return jdbc.sql("""
+                        SELECT code, template_text AS text FROM clinical_conclusion_templates
+                        WHERE code = :code AND is_active FOR SHARE
+                        """)
+                .param("code", code)
+                .query(ConclusionTemplate.class)
+                .optional();
     }
 
     public List<NoteSummary> notes(

@@ -13,7 +13,7 @@ body responses use the Hospital envelope and `Cache-Control: no-store`.
 | --- | --- | --- |
 | `POST /reception/tickets/{ticketId}/miss` | STAFF who claimed the ticket | Send `{"expectedChangedAt":"<ticket.changedAt>"}`. Returns 200 and the missed ticket. |
 | `POST /reception/tickets/{ticketId}/recover` | Same STAFF claimant | Send the missed ticket's `expectedChangedAt`. Returns 200 and the original ticket in serving state. |
-| `GET /rooms/{roomId}/tickets` | STAFF with an active grant for this room | Returns 200 with waiting, missed and serving tickets in the selected clinic date. |
+| `GET /rooms/{roomId}/tickets` | STAFF with an active grant for this room | Returns 200 with waiting, missed, paused and serving tickets in the selected clinic date. |
 | `GET /rooms/{roomId}/tickets/current` | Assigned room STAFF | Returns 200 or 204 when there is no current service. Includes an ongoing service started on an earlier clinic date. |
 | `GET /rooms/{roomId}/tickets/{ticketId}` | Assigned room STAFF | Returns 200 with the specific ticket, including its original date, number and state. |
 | `POST /rooms/{roomId}/calls` | Assigned room STAFF | Send `{"requestId":"<new-uuid>"}`. Returns 200 with the next waiting ticket, or 204 when none are eligible. |
@@ -28,13 +28,16 @@ ticket access requires the original paid room allocation and active examination
 payment. Queue responses carry operational identifiers and omit patient
 identifiers and clinical content.
 
-A room holds one serving ticket at a time. The ordinary call moves
-`waiting → serving`. When the patient is absent before arrival, mark
-`serving → missed`. Recovery directly changes the selected `missed → serving`
-ticket when the room is vacant. It takes precedence over the ordinary queue
-without allocating a new number. Staff should recover the identified patient
-before asking for the next waiting ticket. Recovery never interrupts an active
-service. Get the new `changedAt` before attempting another transition.
+A room holds one serving ticket at a time. The ordinary call moves the lowest
+`waiting` number to `serving`. When the patient is absent before arrival, mark
+`serving → missed`. Group tickets by `status` to display regular waiting
+numbers 13, 14 and 15 alongside passed numbers 7, 10 and 12, for example.
+Staff can recover any single returned patient from the missed group. The
+original number and encounter are retained. The room must be vacant and the
+patient must have no arrived or in-progress room elsewhere. The operator then
+confirms arrival through the usual route. Served and cancelled tickets remain
+readable by ID and are excluded from the active list. Get the new `changedAt`
+before attempting another ticket transition.
 
 For example, if an assigned operator recovers room ticket 7, the 200 response
 can look like this. Use `encounterId` for room assignment and clinical work.
@@ -79,18 +82,20 @@ Paths below are relative to `/api/v1/hospital/outpatient`.
 | `PUT /room-encounters/{encounterId}/physician` | STAFF with an active grant for the encounter's physical room | `{"doctorId":"<Hospital doctor UUID>","expectedUpdatedAt":"<room.updatedAt>"}` returns 200 with current room progress. |
 | `POST /room-encounters/{encounterId}/arrival` | Assigned room STAFF | Empty body. A serving ticket with a scheduled encounter becomes arrived. |
 | `POST /room-encounters/{encounterId}/start` | Currently assigned, eligible DOCTOR | Empty body. An arrived encounter with a serving ticket becomes in progress. |
+| `POST /room-encounters/{encounterId}/pause` | Currently assigned, eligible DOCTOR | Send `{"orderIds":["<same-room-order-uuid>"]}` with 1–50 distinct order IDs including a pending result. Returns 200 with the encounter and ticket in `paused` state. |
+| `POST /room-encounters/{encounterId}/resume` | Currently assigned, eligible DOCTOR | Send an empty body after verification. Returns 200 with the original encounter `in_progress` and ticket `serving`. |
 | `POST /room-encounters/{encounterId}/completion` | Currently assigned, eligible DOCTOR | Empty body. Completes an in-progress room and marks its ticket served. |
 | `POST /room-encounters/{encounterId}/skip` | Assigned room STAFF | `{"reason":"Patient requested to skip this room."}` records the requested skip and cancels that room ticket. |
 | `GET /visits/{visitId}/progress` | Registrar, assigned cashier, STAFF granted a room in the visit, or active DOCTOR assigned to an arrived or started room in the visit | Returns room and ticket IDs, display information, current physician ID, status, and progress timestamps. |
 
 Room actions return 200 with the updated room. Arrival records the attending
-STAFF identity in the encounter's support assignments. The visit row lock
-allows only one arrived or in-progress room for a patient within a managed
-visit. A different room can call the patient while care is ongoing and mark
-that call missed if the patient is absent.
+STAFF identity in the encounter's support assignments. A patient can have one
+arrived or in-progress managed room at a time. A different room can call the
+patient while care is ongoing and mark the call missed if the patient is absent.
 
 An authorized room operator may assign or replace the physician while the
-room is unresolved, including during examination. The physician must have an
+room is scheduled, arrived or in progress. A pause retains the physician at
+the time of the pause. The physician must have an
 eligible Hospital profile and a currently active User account with the DOCTOR
 role. `expectedUpdatedAt` comes from the progress response. A stale update
 returns 409. A current assignment replay targeting the same physician leaves
@@ -117,30 +122,77 @@ physician. Staff can record the skip, and the assigned physician can review
 the completed clinical evidence and sign the overall conclusion afterward.
 [Prescriptions and finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md)
 
+### Pause for results and resume
+
+A pause releases both serving slots and preserves the ticket number, encounter,
+original start time, assigned doctor, clinical records and histories. A paused
+room stays unresolved in finalization review. Its chart is readable by the
+assigned doctor. Chart edits, new orders, prescription changes and completion
+require resumed care. Cashier authorization, ancillary performance, result
+verification and result reads continue through their existing routes.
+
+Visit progress and the pause response include `awaitedResults` for the paused
+room. `orderIds` lists the selected orders. `pendingOrderIds` lists those
+with work or verification outstanding. `cancelledOrderIds` lists selected
+orders cancelled during the pause. `readyToResume` is true once all selected
+orders have completed with verified results. Printing is optional. If an
+awaited order was cancelled, the assigned doctor can acknowledge the exact
+cancelled set with `{"acknowledgedCancelledOrderIds":["<cancelled-order-uuid>"]}`
+after the other results are verified. That resume is audited separately.
+
+Resume when the patient returns and the room is vacant. The original ticket
+goes directly to `serving`. Call, recovery and resume serialize on the
+same room. Busy rooms return `OUTPATIENT_ROOM_BUSY`, active care elsewhere
+returns `OUTPATIENT_ROOM_STATE`, and an incomplete result or unacknowledged
+cancellation returns `ANCILLARY_RESULTS_PENDING` with order IDs.
+
+#### Synthetic A → B → A visit
+
+1. Register and pay for rooms A and B. In A, call, assign, confirm arrival and
+   start. Record the patient report and place the ancillary order from A.
+2. The assigned doctor in A posts `/room-encounters/{encounterA}/pause` with
+   `{"orderIds":["<order-from-A>"]}`. A's original ticket becomes `paused`.
+3. Staff in B call the patient, confirm arrival and let B's doctor start,
+   chart and complete B. Meanwhile, ancillary staff perform the work and
+   verify A's result. B's ticket becomes `served`.
+4. Check `GET /visits/{visitId}/progress` for A's `readyToResume: true`.
+   When the patient returns, A's assigned doctor posts
+   `/room-encounters/{encounterA}/resume` with an empty body.
+5. The doctor reviews the result and completes A under the original
+   encounter UUID and queue number. After both rooms are resolved, the
+   responsible doctor can sign the overall visit conclusion.
+
 ## Shared clinical documentation
 
 Use the paid room encounter UUID, never the visit UUID, under
 `/api/v1/hospital/encounters/{id}`. The existing chart routes apply the
 managed assignment and room state explicitly. The current DOCTOR can chart in
-progress and read the completed room. Calling and assignment alone do not open
+progress and read paused or completed rooms. Calling and assignment alone do not open
 the chart. A replaced physician and a physician assigned elsewhere receive
 404. Skipped encounters retain history and end ordinary chart access.
 
 | Method and suffix | Purpose |
 | --- | --- |
 | `POST / GET /vitals` | Record or list vital sets. |
-| `POST / GET /notes` | Create a draft or list visible notes. |
+| `POST / GET /notes` | Create a draft or list visible notes. Use `{"type":"patient_report","content":"Synthetic patient-reported history."}` for symptoms, reason for visit or history in the patient's words. The default type is `assessment`. |
 | `GET / PATCH /notes/{noteId}` | Read the note or edit its reviewed draft revision. |
 | `POST /notes/{noteId}/signature` | Sign the currently reviewed draft revision. |
-| `POST / GET /diagnoses` | Record or list diagnoses. |
-| `PUT / GET /conclusion` | Write or read the selected room's own conclusion. |
+| `POST / GET /diagnoses` | Select an active code from `GET /api/v1/hospital/diagnosis-codes`. Record one primary (`primary: true`) and any accompanying diagnoses (`primary: false`). Recorded catalog values are retained. |
+| `PUT / GET /conclusion` | Write or read the room's own conclusion. Send `{"conclusion":"Synthetic patient-specific text.","templateCode":"DEMO-ROOM"}` to record the text alongside a snapshot of an active template. Omit `templateCode` for free text. |
 
 Note ownership, revisions, validation, diagnosis uniqueness, and audit reuse
 the existing [charting](API7-CLINICAL-DOCUMENTATION.md) and
 [diagnosis](API8-ENCOUNTER-DIAGNOSES.md) contracts. A note ID from another room
 returns 404. The assigned doctor's signed records remain linked to their
-original author. The room conclusion is separate from a future visit-wide
-conclusion.
+original author. A signed `patient_report` supplements the signed assessment
+required for completion. List active templates at
+`GET /api/v1/hospital/conclusion-templates?page=0&size=20` as an eligible doctor.
+The response contains `code` and `text`, sorted by code. Page size is 1–50.
+Template catalogs are maintained as reference data and the example code is
+synthetic. An unknown or inactive template returns `CONCLUSION_TEMPLATE_NOT_FOUND`.
+The chart response retains the recorded `templateCode` and `templateText`
+when catalog text changes. The room's own conclusion and the signed overall
+visit conclusion are separate records.
 
 ## Synthetic checkout
 

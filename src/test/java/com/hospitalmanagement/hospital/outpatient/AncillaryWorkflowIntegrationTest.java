@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -190,6 +191,270 @@ class AncillaryWorkflowIntegrationTest extends ManagedOutpatientApiFixture {
                 SELECT status FROM ancillary_orders WHERE id = ?
                 """, String.class, toTopUp)).isEqualTo("ordered");
         assertThat(charges(image)).isEqualTo(1);
+    }
+
+    @Test
+    void verifiesResultsWhilePausedAndResumesTheSameRoomAfterAnotherRoomCompletes()
+            throws Exception {
+        Actor registrar = actor(3);
+        Actor cashier = cashier();
+        Actor operator = actor(3);
+        Actor worker = actor(3);
+        Actor verifier = actor(3);
+
+        Doctor physicianA = doctor();
+        Doctor physicianB = doctor();
+
+        UUID blood = service("lab", 60_000, worker, verifier);
+        UUID roomA = room(operator);
+        UUID roomB = room(operator);
+
+        JsonNode paid = pay(
+                registrar,
+                cashier,
+                issueAndCall(registrar, "NON_BHYT"),
+                List.of(roomA, roomB),
+                "SERVICE"
+        );
+
+        UUID visit = id(paid, "id");
+        UUID encounterA = openRoom(paid, roomA, operator, physicianA);
+
+        String pathA = ROOM_CARE + encounterA;
+        String progress = INTAKE + "/visits/" + visit + "/progress";
+
+        UUID ticket = id(roomFrom(paid, roomA), "ticketId");
+
+        String ticketPath = ROOMS + roomA + "/tickets/" + ticket;
+
+        UUID awaited = order(encounterA, blood, true, physicianA);
+        UUID secondAwaited = order(encounterA, blood, false, physicianA);
+        UUID note = id(writeChart(encounterA, physicianA.actor(), null), "id");
+        UUID prescription = UUID.randomUUID();
+
+        post(pathA + "/prescriptions", physicianA.actor(), Map.of(
+                "requestId", prescription, "items", List.of()
+        )).andExpect(status().isCreated());
+
+        String startedAt = jdbc.queryForObject(
+                "SELECT started_at::text FROM medical_encounters WHERE id = ?",
+                String.class, encounterA
+        );
+        String originalNumber = data(get(ticketPath, operator).andExpect(status().isOk()))
+                .get("number").asText();
+
+        recordStructuredChart(encounterA, physicianA.actor());
+
+        var selected = Map.of("orderIds", List.of(awaited, secondAwaited));
+
+        post(pathA + "/pause", operator, selected).andExpect(status().isForbidden());
+        post(pathA + "/pause", physicianB.actor(), selected).andExpect(status().isNotFound());
+        post(pathA + "/pause", physicianA.actor(), Map.of("orderIds", List.of(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+        post(pathA + "/pause", physicianA.actor(), selected)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("paused"))
+                .andExpect(jsonPath("$.data.ticket.status").value("paused"))
+                .andExpect(jsonPath("$.data.awaitedResults.readyToResume").value(false));
+
+        get(ROOMS + roomA + "/tickets/current", operator).andExpect(status().isNoContent());
+        get(CHART + encounterA + "/notes/" + note, physicianA.actor())
+                .andExpect(jsonPath("$.data.status").value("signed"));
+        post(pathA + "/completion", physicianA.actor(), null).andExpect(status().isConflict());
+        post(pathA + "/resume", physicianA.actor(), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANCILLARY_RESULTS_PENDING"));
+        get(INTAKE + "/visits/" + visit + "/finalization-review", operator)
+                .andExpect(jsonPath("$.data.blockers[*].code").value(hasItem("ROOM_UNRESOLVED")));
+
+        UUID encounterB = openRoom(paid, roomB, operator, physicianB);
+
+        approve(
+                visit,
+                cashier,
+                "phase43-result",
+                decision(visit, cashier, awaited, 60_000)
+        ).andExpect(status().isCreated());
+
+        String work = workPath(blood, awaited);
+
+        post(work + "/start", worker, null).andExpect(status().isOk());
+        post(work + "/performance", worker, null).andExpect(status().isOk());
+
+        verifyLab(visit, encounterA, awaited, blood, worker, verifier, physicianA, false);
+
+        get(progress, operator)
+                .andExpect(jsonPath("$.data.rooms[?(@.status == 'paused')]"
+                        + ".awaitedResults.pendingOrderIds[*]")
+                        .value(hasItem(secondAwaited.toString())));
+        post(pathA + "/resume", physicianA.actor(), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTPATIENT_ROOM_STATE"));
+
+        writeChart(encounterB, physicianB.actor(), null);
+
+        post(ROOM_CARE + encounterB + "/completion", physicianB.actor(), null)
+                .andExpect(status().isOk());
+        get(CHART + encounterB + "/conclusion", physicianB.actor())
+                .andExpect(jsonPath("$.data.conclusion").value("Synthetic room conclusion."));
+        get(INTAKE + "/visits/" + visit + "/finalization-review", operator)
+                .andExpect(jsonPath("$.data.blockers[*].code").value(hasItem("ROOM_UNRESOLVED")));
+
+        String secondWork = workPath(blood, secondAwaited);
+
+        approve(visit, cashier, "phase43-second", decision(visit, cashier, secondAwaited, 60_000))
+                .andExpect(status().isCreated());
+        post(secondWork + "/start", worker, null).andExpect(status().isOk());
+        post(secondWork + "/performance", worker, null).andExpect(status().isOk());
+
+        verifyLab(visit, encounterA, secondAwaited, blood, worker, verifier, physicianA, false);
+
+        get(progress, operator).andExpect(jsonPath("$.data.rooms[?(@.status == 'paused')]"
+                + ".awaitedResults.readyToResume").value(hasItem(true)));
+        post(pathA + "/resume", physicianB.actor(), null).andExpect(status().isNotFound());
+
+        pay(registrar, cashier, issueAndCall(registrar, "NON_BHYT"), List.of(roomA), "SERVICE");
+
+        String queue = ROOMS + roomA;
+
+        var outcomes = race(
+                () -> post(pathA + "/resume", physicianA.actor(), null)
+                        .andReturn().getResponse().getStatus(),
+                () -> post(queue + "/calls", operator, Map.of("requestId", UUID.randomUUID()))
+                        .andReturn().getResponse().getStatus()
+        );
+
+        assertThat(outcomes).containsExactlyInAnyOrder(200, 409);
+
+        if (outcomes.get(0) == 409) {
+            JsonNode current = data(get(queue + "/tickets/current", operator)
+                    .andExpect(status().isOk()));
+            post(queue + "/tickets/" + id(current, "id") + "/miss",
+                    operator, ticketChange(current)).andExpect(status().isOk());
+            post(pathA + "/resume", physicianA.actor(), null).andExpect(status().isOk());
+        }
+
+        get(queue + "/tickets/current", operator)
+                .andExpect(jsonPath("$.data.id").value(ticket.toString()))
+                .andExpect(jsonPath("$.data.encounterId").value(encounterA.toString()))
+                .andExpect(jsonPath("$.data.number").value(Integer.parseInt(originalNumber)));
+
+        assertThat(jdbc.queryForObject("""
+                SELECT started_at::text FROM medical_encounters WHERE id = ? AND doctor_id = ?
+                """, String.class, encounterA, physicianA.id())).isEqualTo(startedAt);
+
+        get(pathA + "/prescriptions/" + prescription, physicianA.actor())
+                .andExpect(jsonPath("$.data.status").value("draft"));
+        get(CHART + encounterA + "/notes/" + note, physicianA.actor())
+                .andExpect(jsonPath("$.data.status").value("signed"))
+                .andExpect(jsonPath("$.data.content").value("Reviewed note."));
+        post(pathA + "/prescriptions/" + prescription + "/discard", physicianA.actor(),
+                Map.of("expectedRevision", 0, "reason", "Synthetic draft discarded"))
+                .andExpect(status().isOk());
+        post(pathA + "/completion", physicianA.actor(), null).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForList("""
+                SELECT to_status FROM encounter_status_histories WHERE encounter_id = ?
+                ORDER BY occurred_at, id
+                """, String.class, encounterA))
+                .containsSubsequence("arrived", "in_progress", "paused", "in_progress", "completed");
+        assertThat(jdbc.queryForList("""
+                SELECT status FROM outpatient_ticket_events WHERE ticket_id = ?
+                ORDER BY occurred_at, id
+                """, String.class, ticket))
+                .containsExactly("waiting", "serving", "paused", "serving", "served");
+
+        String visitPath = INTAKE + "/visits/" + visit;
+
+        JsonNode review = data(get(visitPath + "/finalization-review", physicianA.actor())
+                .andExpect(status().isOk()));
+        post(visitPath + "/finalization", physicianA.actor(), Map.of(
+                "requestId", UUID.randomUUID(), "reviewToken", review.get("reviewToken").asText(),
+                "conclusion", "Synthetic overall visit conclusion."
+        )).andExpect(status().isCreated());
+        get(CHART + encounterA + "/conclusion", physicianA.actor())
+                .andExpect(jsonPath("$.data.conclusion").value("Synthetic patient-specific conclusion."))
+                .andExpect(jsonPath("$.data.templateText").value("Synthetic template text."));
+    }
+
+    private void recordStructuredChart(UUID encounter, Actor doctor) throws Exception {
+        String chart = CHART + encounter;
+        UUID accompanying = UUID.randomUUID();
+        String code = "T-" + UUID.randomUUID();
+
+        jdbc.update("""
+                INSERT INTO diagnosis_codes(id, coding_system, system_version, code, description)
+                VALUES (?, 'SYNTHETIC', '1', ?, 'Accompanying synthetic diagnosis')
+                """, accompanying, accompanying.toString());
+        jdbc.update("""
+                INSERT INTO clinical_conclusion_templates(code, template_text)
+                VALUES (?, 'Synthetic template text.')
+                """, code);
+
+        post(chart + "/notes", doctor, Map.of(
+                "type", "patient_report", "content", "Synthetic patient-reported symptom."
+        )).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.type").value("patient_report"));
+        post(chart + "/diagnoses", doctor, Map.of(
+                "diagnosisCodeId", accompanying, "primary", false
+        )).andExpect(status().isCreated());
+        jdbc.update("UPDATE diagnosis_codes SET description = 'Updated' WHERE id = ?", accompanying);
+        get(chart + "/diagnoses", doctor)
+                .andExpect(jsonPath("$.data.items[0].primary").value(true))
+                .andExpect(jsonPath("$.data.items[1].primary").value(false))
+                .andExpect(jsonPath("$.data.items[1].code.description")
+                        .value("Accompanying synthetic diagnosis"));
+        get("/api/v1/hospital/conclusion-templates", doctor)
+                .andExpect(jsonPath("$.data.items[*].code").value(hasItem(code)));
+        send(put(chart + "/conclusion"), doctor, Map.of(
+                "templateCode", code, "conclusion", "Synthetic patient-specific conclusion."
+        )).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.templateCode").value(code));
+        jdbc.update("UPDATE clinical_conclusion_templates SET template_text = 'Updated' WHERE code = ?",
+                code);
+    }
+
+    @Test
+    void acknowledgesCancelledWorkAndSerializesRecallAgainstResume() throws Exception {
+        Actor registrar = actor(3);
+        Actor cashier = cashier();
+        Actor operator = actor(3);
+
+        Doctor doctor = doctor();
+
+        UUID room = room(operator);
+        UUID ancillary = service("lab", 60_000, actor(3), actor(3));
+
+        pay(registrar, cashier, issueAndCall(registrar, "NON_BHYT"), List.of(room), "SERVICE");
+        JsonNode called = call(room, operator);
+        String ticketPath = ROOMS + room + "/tickets/" + id(called, "id");
+        JsonNode missed = data(post(ticketPath + "/miss", operator, ticketChange(called))
+                .andExpect(status().isOk()));
+        JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "NON_BHYT"),
+                List.of(room), "SERVICE");
+        UUID encounter = openRoom(paid, room, operator, doctor);
+        String path = ROOM_CARE + encounter;
+        UUID awaited = order(encounter, ancillary, true, doctor);
+        post(path + "/pause", doctor.actor(), Map.of("orderIds", List.of(awaited)))
+                .andExpect(status().isOk());
+        cancel(encounter, awaited, doctor);
+        post(path + "/resume", doctor.actor(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANCILLARY_RESULTS_PENDING"));
+
+        var acknowledgement = Map.of("acknowledgedCancelledOrderIds", List.of(awaited));
+        var outcomes = race(
+                () -> post(path + "/resume", doctor.actor(), acknowledgement)
+                        .andReturn().getResponse().getStatus(),
+                () -> post(ticketPath + "/recover", operator, ticketChange(missed))
+                        .andReturn().getResponse().getStatus()
+        );
+
+        assertThat(outcomes).containsExactlyInAnyOrder(200, 409);
+
+        String winner = outcomes.get(0) == 200
+                ? encounter.toString()
+                : called.get("encounterId").asText();
+        get(ROOMS + room + "/tickets/current", operator)
+                .andExpect(jsonPath("$.data.encounterId").value(winner));
     }
 
     @Test

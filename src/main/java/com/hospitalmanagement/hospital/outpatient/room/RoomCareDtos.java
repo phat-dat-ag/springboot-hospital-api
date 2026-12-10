@@ -19,6 +19,31 @@ public final class RoomCareDtos {
         ARRIVE, START, COMPLETE, SKIP
     }
 
+    public record PauseRoom(
+            @NotNull
+            @Size(min = 1, max = 50)
+            List<@NotNull UUID> orderIds
+    ) {
+    }
+
+    public record ResumeRoom(
+            @NotNull
+            @Size(max = 50)
+            List<@NotNull UUID> acknowledgedCancelledOrderIds
+    ) {
+    }
+
+    public record AwaitedResults(
+            List<UUID> orderIds,
+
+            List<UUID> pendingOrderIds,
+
+            List<UUID> cancelledOrderIds,
+
+            boolean readyToResume
+    ) {
+    }
+
     public record CallRoom(
             @NotNull
             UUID requestId
@@ -66,7 +91,8 @@ public final class RoomCareDtos {
             String status,
             Instant updatedAt,
             Instant startedAt,
-            Instant resolvedAt
+            Instant resolvedAt,
+            AwaitedResults awaitedResults
     ) {
     }
 

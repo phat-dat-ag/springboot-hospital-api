@@ -48,13 +48,14 @@ class ClinicalSchemaMigrationTest {
             "outpatient_room_calls", "ancillary_staff_assignments",
             "ancillary_performances", "ancillary_result_drafts",
             "outpatient_departments", "outpatient_doctor_departments",
-            "outpatient_shifts", "outpatient_doctor_schedules"
+            "outpatient_shifts", "outpatient_doctor_schedules",
+            "outpatient_room_awaited_orders", "clinical_conclusion_templates"
     );
 
     private static Flyway flyway;
 
     @BeforeAll
-    static void migrateEmptyDatabase() throws SQLException {
+    static void migrateEmptyDatabase() throws Exception {
         try (Connection connection = connect();
              Statement statement = connection.createStatement();
              ResultSet result = statement.executeQuery("""
@@ -92,8 +93,58 @@ class ClinicalSchemaMigrationTest {
                     """);
         }
 
+        assertThat(configuration.target("23")
+                .load()
+                .migrate().migrationsExecuted
+        ).isEqualTo(3);
+
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            executeFixture(statement, "/db/outpatient_upgrade_seed.sql");
+            statement.execute("""
+                    WITH code AS (
+                        INSERT INTO diagnosis_codes(coding_system, system_version, code, description)
+                        VALUES ('SYNTHETIC', '1', 'UPGRADE-DX', 'Previous diagnosis label')
+                        RETURNING id
+                    )
+                    INSERT INTO encounter_diagnoses(encounter_id, diagnosis_code_id, diagnosing_doctor_id)
+                    SELECT encounter.id, code.id, encounter.doctor_id
+                    FROM medical_encounters encounter CROSS JOIN code
+                    WHERE encounter.encounter_number = 'UPGRADE-001'
+                    """);
+        }
+
         flyway = configuration.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+    }
+
+    @Test
+    void preservesVersionTwentyThreeClinicalDocumentation() throws SQLException {
+        try (
+                Connection connection = connect();
+                Statement statement = connection.createStatement()
+        ) {
+            statement.executeUpdate("""
+                    UPDATE diagnosis_codes SET description = 'New diagnosis label' WHERE code = 'UPGRADE-DX'
+                    """);
+
+            try (
+                    ResultSet result = statement.executeQuery("""
+                            SELECT e.clinical_conclusion, e.conclusion_template_code,
+                                   n.content, n.status, d.catalog_description
+                            FROM medical_encounters e
+                            JOIN clinical_notes n ON n.encounter_id = e.id
+                            JOIN encounter_diagnoses d ON d.encounter_id = e.id
+                            WHERE e.encounter_number = 'UPGRADE-001'
+                            """)
+            ) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString("clinical_conclusion")).isEqualTo("Synthetic conclusion");
+                assertThat(result.getString("conclusion_template_code")).isNull();
+                assertThat(result.getString("content")).isEqualTo("Synthetic before upgrade");
+                assertThat(result.getString("status")).isEqualTo("signed");
+                assertThat(result.getString("catalog_description")).isEqualTo("Previous diagnosis label");
+            }
+        }
     }
 
     @Test
@@ -123,7 +174,8 @@ class ClinicalSchemaMigrationTest {
                     "patients", "doctors", "specialties", "diagnosis_codes",
                     "lab_test_categories", "medication_categories",
                     "examination_rates", "outpatient_cashier_assignments",
-                    "outpatient_departments", "outpatient_shifts"
+                    "outpatient_departments", "outpatient_shifts",
+                    "clinical_conclusion_templates"
             ));
             assertThat(foreignKeyOwners).isEqualTo(expectedOwners);
 
@@ -143,7 +195,7 @@ class ClinicalSchemaMigrationTest {
         try (Connection connection = connect(); Statement statement = connection.createStatement()) {
             assertThat(strings(statement, """
                     SELECT medical_record_number FROM patients
-                    WHERE medical_record_number LIKE 'UPGRADE-%'
+                    WHERE medical_record_number IN ('UPGRADE-1', 'UPGRADE-2')
                       AND citizen_id_number IS NULL AND health_insurance_number IS NULL
                     """)).containsExactlyInAnyOrder("UPGRADE-1", "UPGRADE-2");
 
@@ -336,9 +388,17 @@ class ClinicalSchemaMigrationTest {
         }
     }
 
-    private void executeFixture(Statement statement, String resource) throws Exception {
-        try (var stream = Objects.requireNonNull(getClass().getResourceAsStream(resource))) {
-            statement.execute(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+    private static void executeFixture(
+            Statement statement,
+            String resource
+    ) throws Exception {
+        try (var stream = Objects.requireNonNull(
+                ClinicalSchemaMigrationTest.class.getResourceAsStream(resource)
+        )) {
+            statement.execute(
+                    new String(stream.readAllBytes(),
+                            StandardCharsets.UTF_8)
+            );
         }
     }
 

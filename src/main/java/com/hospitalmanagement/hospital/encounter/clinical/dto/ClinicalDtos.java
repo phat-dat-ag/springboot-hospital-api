@@ -85,7 +85,10 @@ public final class ClinicalDtos {
     public record CreateNote(
             @NotBlank
             @Size(max = 10000)
-            String content
+            String content,
+
+            @Pattern(regexp = "assessment|patient_report")
+            String type
     ) {
     }
 
@@ -135,13 +138,28 @@ public final class ClinicalDtos {
             @NotBlank
             @Size(max = 4000)
             @Schema(example = "Kết luận tổng hợp của lần khám thử nghiệm.")
-            String conclusion
+            String conclusion,
+
+            @Size(max = 40)
+            String templateCode
     ) {
     }
 
     public record Conclusion(
             String conclusion,
-            Instant updatedAt
+
+            Instant updatedAt,
+
+            String templateCode,
+
+            String templateText
+    ) {
+    }
+
+    public record ConclusionTemplate(
+            String code,
+
+            String text
     ) {
     }
 

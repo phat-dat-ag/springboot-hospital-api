@@ -66,6 +66,22 @@ public class MedicalEncounter extends TimestampedEntity {
     @Column(name = "clinical_conclusion", length = 4000)
     String clinicalConclusion;
 
+    @Column(
+            name = "conclusion_template_code",
+            length = 40,
+            insertable = false,
+            updatable = false
+    )
+    String conclusionTemplateCode;
+
+    @Column(
+            name = "conclusion_template_text",
+            length = 4000,
+            insertable = false,
+            updatable = false
+    )
+    String conclusionTemplateText;
+
     public void changeStatus(
             EncounterStatus target,
             String reason,

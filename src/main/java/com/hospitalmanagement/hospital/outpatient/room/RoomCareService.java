@@ -16,6 +16,7 @@ import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientTicketRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignDoctor;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.PauseRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.QueuePage;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomAction;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomProgress;
@@ -36,6 +37,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -151,6 +153,8 @@ public class RoomCareService {
 
         if (recover) {
             requireVacant(room);
+            requirePatientAvailable(state);
+
             return transition(state, "serving", actor, "room_missed_recovered");
         }
 
@@ -173,6 +177,7 @@ public class RoomCareService {
         RoomProgress current = state.progress();
 
         if (current.resolvedAt() != null
+                || "paused".equals(current.status())
                 || !current.updatedAt().equals(request.expectedUpdatedAt())
         ) {
             throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
@@ -206,9 +211,7 @@ public class RoomCareService {
             case ARRIVE -> {
                 requireScheduledTicket(state, "serving");
 
-                if (roomCareStore.hasOtherActiveCare(state.progress().ticket().visitId(), encounter)) {
-                    throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
-                }
+                requirePatientAvailable(state);
 
                 roomCareStore.recordAttendingStaff(state, actor);
                 roomCareStore.changeStatus(state, "arrived", actor, null);
@@ -240,30 +243,59 @@ public class RoomCareService {
     }
 
     @Transactional
+    public RoomProgress pause(
+            UUID encounter,
+            PauseRoom request,
+            JwtAuthenticationToken authentication
+    ) {
+        UUID actor = EncounterAccess.actorId(authentication);
+
+        RoomState state = lockAssignedCare(encounter, actor, authentication);
+        RoomProgress current = state.progress();
+
+        requireStatus(current, "in_progress");
+        requireServing(current);
+
+        UUID history = roomCareStore.changeStatus(
+                state,
+                "paused",
+                actor,
+                "room_awaiting_results"
+        );
+
+        int recorded = roomCareStore.recordAwaitedOrders(
+                encounter,
+                history,
+                request.orderIds()
+        );
+
+        if (recorded != request.orderIds().size()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        RoomProgress paused = requireEncounter(encounter).progress();
+
+        if (paused.awaitedResults().readyToResume()) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
+        }
+
+        transition(state, "paused", actor, "room_awaiting_results");
+        audit(state, actor, "room_awaiting_results");
+
+        return requireEncounter(encounter).progress();
+    }
+
+    @Transactional
     public RoomProgress doctorAction(
             UUID encounter,
             RoomAction action,
             JwtAuthenticationToken authentication
     ) {
         UUID actor = EncounterAccess.actorId(authentication);
-        EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
-        UUID doctor = encounterAccess.requireActiveDoctor(actor);
-
-        RoomState initial = requireEncounter(encounter);
-        lockRoom(initial.progress().room().id());
-
-        RoomState state = lockCare(initial);
+        RoomState state = lockAssignedCare(encounter, actor, authentication);
         RoomProgress current = state.progress();
 
-        if (!doctor.equals(current.doctorId())) {
-            throw new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND);
-        }
-
-        requireEligibleProfile(doctor, actor);
-
-        if (!"serving".equals(current.ticket().status())) {
-            throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
-        }
+        requireServing(current);
 
         switch (action) {
             case START -> {
@@ -287,6 +319,76 @@ public class RoomCareService {
         }
 
         return requireEncounter(encounter).progress();
+    }
+
+    @Transactional
+    public RoomProgress resume(
+            UUID encounter,
+            List<UUID> acknowledgedCancellations,
+            JwtAuthenticationToken authentication
+    ) {
+        UUID actor = EncounterAccess.actorId(authentication);
+
+        RoomState state = lockAssignedCare(encounter, actor, authentication);
+        RoomProgress current = state.progress();
+
+        requireStatus(current, "paused");
+
+        if (
+                !"paused".equals(current.ticket().status())
+                        || current.awaitedResults() == null
+        ) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
+        }
+
+        requireVacant(current.room().id());
+        requirePatientAvailable(state);
+        requireNoPendingResults(current.awaitedResults().pendingOrderIds());
+
+        var cancelled = current.awaitedResults().cancelledOrderIds();
+
+        if (cancelled.size() != acknowledgedCancellations.size()
+                || !Set.copyOf(cancelled).equals(Set.copyOf(acknowledgedCancellations))
+        ) {
+            if (acknowledgedCancellations.isEmpty()) {
+                requireNoPendingResults(cancelled);
+            }
+
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        String reason = cancelled.isEmpty()
+                ? "room_resumed"
+                : "room_resumed_after_cancellation";
+
+        roomCareStore.changeStatus(state, "in_progress", actor, reason);
+
+        transition(state, "serving", actor, reason);
+        audit(state, actor, reason);
+
+        return requireEncounter(encounter).progress();
+    }
+
+    private RoomState lockAssignedCare(
+            UUID encounter,
+            UUID actor,
+            JwtAuthenticationToken authentication
+    ) {
+        EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
+        UUID doctor = encounterAccess.requireActiveDoctor(actor);
+        RoomState initial = requireEncounter(encounter);
+
+        lockRoom(initial.progress().room().id());
+
+        RoomState state = lockCare(initial);
+
+        if (!doctor.equals(state.progress().doctorId())) {
+            throw new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND);
+        }
+
+        requireEligibleProfile(doctor, actor);
+
+        return state;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -360,6 +462,21 @@ public class RoomCareService {
         }
     }
 
+    private void requirePatientAvailable(RoomState state) {
+        if (roomCareStore.hasOtherActiveCare(
+                state.patientId(),
+                state.progress().encounterId())
+        ) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
+        }
+    }
+
+    private void requireServing(RoomProgress progress) {
+        if (!"serving".equals(progress.ticket().status())) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
+        }
+    }
+
     private void requireEligibleProfile(UUID doctorId, UUID account) {
         Doctor doctor = doctorRepository.findByIdForUpdate(doctorId)
                 .filter(profile -> account.equals(profile.getExternalUserId()))
@@ -385,8 +502,10 @@ public class RoomCareService {
             UUID encounter,
             boolean requiredOnly
     ) {
-        List<UUID> pending = roomCareStore.unresolved(encounter, requiredOnly);
+        requireNoPendingResults(roomCareStore.unresolved(encounter, requiredOnly));
+    }
 
+    private void requireNoPendingResults(List<UUID> pending) {
         if (!pending.isEmpty()) {
             var details = pending.stream()
                     .map(id -> new APIError.ErrorDetail(

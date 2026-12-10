@@ -9,11 +9,25 @@ import jakarta.validation.constraints.Size;
 
 public record ChangeEncounterStatusRequest(
         @NotNull(message = "Expected status is required")
-        @Schema(example = "in_progress")
+        @Schema(
+                implementation = String.class,
+                example = "in_progress",
+                allowableValues = {
+                        "scheduled", "arrived", "in_progress",
+                        "completed", "cancelled", "entered_in_error"
+                }
+        )
         EncounterStatus expectedStatus,
 
         @NotNull(message = "Target status is required")
-        @Schema(example = "completed")
+        @Schema(
+                implementation = String.class,
+                example = "completed",
+                allowableValues = {
+                        "scheduled", "arrived", "in_progress",
+                        "completed", "cancelled", "entered_in_error"
+                }
+        )
         EncounterStatus status,
 
         @Size(max = 1000, message = "Reason must not exceed 1000 characters")

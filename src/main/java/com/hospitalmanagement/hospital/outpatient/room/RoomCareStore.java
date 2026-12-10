@@ -1,6 +1,7 @@
 package com.hospitalmanagement.hospital.outpatient.room;
 
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Room;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AwaitedResults;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomProgress;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomTicket;
 
@@ -20,12 +21,25 @@ import java.util.UUID;
 @Repository
 @RequiredArgsConstructor
 public class RoomCareStore {
+    private static final String VERIFIED_RESULT = """
+            (EXISTS (
+                SELECT 1 FROM ancillary_result_revisions r WHERE r.order_id = o.id
+            ) OR EXISTS (
+                SELECT 1 FROM lab_orders lab
+                JOIN lab_order_items item ON item.lab_order_id = lab.id
+                JOIN lab_results result ON result.lab_order_item_id = item.id
+                WHERE lab.ancillary_order_id = o.id AND result.status = 'verified'
+            ))
+            """;
+
+    private static final String RESULT_READY = "o.status = 'completed' AND " + VERIFIED_RESULT;
+
     private static final String PAID_ROOMS = """
             SELECT e.id AS encounter_id, e.visit_id, e.patient_id, e.doctor_id,
                    e.status AS room_status, e.updated_at, e.started_at, e.resolved_at,
                    e.clinical_conclusion, r.id AS room_id, r.code, r.name,
                    t.id AS ticket_id, t.ticket_number, t.changed_at, t.status AS ticket_status,
-                   c.clinic_date
+                   c.clinic_date, paused.order_ids, paused.pending_ids, paused.cancelled_ids
             FROM medical_encounters e
             JOIN outpatient_rooms r ON r.id = e.room_id
             JOIN outpatient_tickets t ON t.encounter_id = e.id
@@ -34,22 +48,31 @@ public class RoomCareStore {
             JOIN outpatient_examination_payment_items item ON item.encounter_id = e.id
             JOIN active_outpatient_money_movements payment ON payment.id = item.movement_id
                 AND payment.kind = 'examination_payment'
+            LEFT JOIN LATERAL (
+                SELECT array_agg(o.id ORDER BY o.id) AS order_ids,
+                    array_agg(o.id ORDER BY o.id) FILTER (
+                        WHERE o.status <> 'cancelled' AND NOT (%s)
+                    ) AS pending_ids,
+                    array_agg(o.id ORDER BY o.id) FILTER (
+                        WHERE o.status = 'cancelled'
+                    ) AS cancelled_ids
+                FROM outpatient_room_awaited_orders awaited
+                JOIN ancillary_orders o ON o.id = awaited.order_id
+                WHERE awaited.pause_history_id = (
+                    SELECT h.id FROM encounter_status_histories h
+                    WHERE h.encounter_id = e.id AND h.to_status = 'paused'
+                    ORDER BY h.occurred_at DESC, h.id DESC LIMIT 1
+                )
+            ) paused ON e.status = 'paused'
             WHERE true
-            """;
+            """.formatted(RESULT_READY);
 
     private static final String UNRESOLVED_WORK = """
              AND (o.status IN ('ordered', 'in_progress') OR (
-                o.status = 'completed' AND NOT EXISTS (
-                    SELECT 1 FROM ancillary_result_revisions r WHERE r.order_id = o.id
-                ) AND NOT EXISTS (
-                    SELECT 1 FROM lab_orders lab
-                    JOIN lab_order_items item ON item.lab_order_id = lab.id
-                    JOIN lab_results result ON result.lab_order_item_id = item.id
-                    WHERE lab.ancillary_order_id = o.id AND result.status = 'verified'
-                )
+                o.status = 'completed' AND NOT %s
              ))
              ORDER BY o.id LIMIT 50
-            """;
+            """.formatted(VERIFIED_RESULT);
 
     private final JdbcClient jdbcClient;
 
@@ -84,6 +107,7 @@ public class RoomCareStore {
         return jdbcClient.sql("SELECT EXISTS (" + PAID_ROOMS + """
                         AND e.id = :id AND (
                             (e.status = 'in_progress' AND t.status = 'serving')
+                            OR (e.status = 'paused' AND t.status = 'paused')
                             OR (e.status = 'completed' AND t.status = 'served')
                         ))
                         """)
@@ -119,7 +143,7 @@ public class RoomCareStore {
     public List<RoomTicket> activeTickets(UUID room, LocalDate date, long after, int limit) {
         return jdbcClient.sql(PAID_ROOMS + """
                         AND r.id = :room AND c.clinic_date = :date AND t.ticket_number > :after
-                        AND t.status IN ('waiting', 'missed', 'serving')
+                        AND t.status IN ('waiting', 'missed', 'serving', 'paused')
                         ORDER BY t.ticket_number LIMIT :limit
                         """)
                 .param("room", room)
@@ -149,15 +173,15 @@ public class RoomCareStore {
                 .single();
     }
 
-    public boolean hasOtherActiveCare(UUID visit, UUID encounter) {
+    public boolean hasOtherActiveCare(UUID patient, UUID encounter) {
         return jdbcClient.sql("""
                         SELECT EXISTS (
                             SELECT 1 FROM medical_encounters
-                            WHERE visit_id = :visit AND id <> :encounter
+                            WHERE patient_id = :patient AND id <> :encounter
                                 AND room_id IS NOT NULL AND status IN ('arrived', 'in_progress')
                         )
                         """)
-                .param("visit", visit)
+                .param("patient", patient)
                 .param("encounter", encounter)
                 .query(Boolean.class)
                 .single();
@@ -236,11 +260,12 @@ public class RoomCareStore {
                 .update();
     }
 
-    public void changeStatus(RoomState state, String target, UUID actor, String reason) {
+    public UUID changeStatus(RoomState state, String target, UUID actor, String reason) {
         OffsetDateTime occurredAt = jdbcClient.sql("""
                         UPDATE medical_encounters
                         SET status = :target,
-                            started_at = CASE WHEN :target = 'in_progress' THEN clock_timestamp()
+                            started_at = CASE WHEN :target = 'in_progress' AND started_at IS NULL
+                                THEN clock_timestamp()
                                 ELSE started_at END,
                             ended_at = CASE WHEN :target = 'completed'
                                 OR (:target = 'skipped' AND started_at IS NOT NULL)
@@ -260,11 +285,12 @@ public class RoomCareStore {
                 .query(OffsetDateTime.class)
                 .single();
 
-        jdbcClient.sql("""
+        return jdbcClient.sql("""
                         INSERT INTO encounter_status_histories(
                             encounter_id, from_status, to_status, actor_user_id, reason, occurred_at
                         )
                         VALUES (:id, :previous, :target, :actor, :reason, :occurred)
+                        RETURNING id
                         """)
                 .param("id", state.progress().encounterId())
                 .param("previous", state.progress().status())
@@ -272,6 +298,23 @@ public class RoomCareStore {
                 .param("actor", actor)
                 .param("reason", reason)
                 .param("occurred", occurredAt)
+                .query(UUID.class)
+                .single();
+    }
+
+    public int recordAwaitedOrders(UUID encounter, UUID history, List<UUID> orders) {
+        return jdbcClient.sql("""
+                        INSERT INTO outpatient_room_awaited_orders(
+                            pause_history_id, encounter_id, order_id
+                        )
+                        SELECT :history, o.ordering_encounter_id, o.id
+                        FROM ancillary_orders o
+                        WHERE o.ordering_encounter_id = :encounter
+                            AND o.id IN (:orders) AND o.status <> 'cancelled'
+                        """)
+                .param("encounter", encounter)
+                .param("history", history)
+                .param("orders", orders)
                 .update();
     }
 
@@ -329,7 +372,8 @@ public class RoomCareStore {
                 row.getString("room_status"),
                 instant(row, "updated_at"),
                 instant(row, "started_at"),
-                instant(row, "resolved_at")
+                instant(row, "resolved_at"),
+                awaitedResults(row)
         );
 
         return new RoomState(
@@ -338,21 +382,45 @@ public class RoomCareStore {
         );
     }
 
+    private static AwaitedResults awaitedResults(ResultSet row) throws SQLException {
+        var awaited = row.getArray("order_ids");
+
+        if (awaited == null) {
+            return null;
+        }
+
+        List<UUID> pendingIds = ids(row, "pending_ids");
+        List<UUID> cancelledIds = ids(row, "cancelled_ids");
+
+        return new AwaitedResults(
+                List.of((UUID[]) awaited.getArray()),
+                pendingIds,
+                cancelledIds,
+                pendingIds.isEmpty() && cancelledIds.isEmpty()
+        );
+    }
+
+    private static List<UUID> ids(ResultSet row, String column) throws SQLException {
+        var values = row.getArray(column);
+
+        return values == null ? List.of() : List.of((UUID[]) values.getArray());
+    }
+
     private static Instant instant(ResultSet row, String column) throws SQLException {
         OffsetDateTime value = row.getObject(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }
 
     public record RoomState(
-        RoomProgress progress,
-        UUID patientId,
-        String conclusion
+            RoomProgress progress,
+            UUID patientId,
+            String conclusion
     ) {
     }
 
     public record RoomCall(
-        UUID ticketId,
-        UUID actor
+            UUID ticketId,
+            UUID actor
     ) {
     }
 }
