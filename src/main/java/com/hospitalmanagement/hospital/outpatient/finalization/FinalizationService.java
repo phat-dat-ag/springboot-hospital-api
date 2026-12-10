@@ -268,10 +268,15 @@ public class FinalizationService {
         } else if (responsible.doctorId() == null) {
             blockers.add(new Blocker("RESPONSIBLE_DOCTOR_UNASSIGNED", responsible.encounterId()));
         } else if (!eligible(responsible.doctorId())) {
-            blockers.add(new Blocker("RESPONSIBLE_DOCTOR_UNAVAILABLE", responsible.encounterId()));
+            blockers.add(new Blocker(
+                    "RESPONSIBLE_DOCTOR_UNAVAILABLE",
+                    responsible.encounterId(),
+                    "restore_responsible_doctor_eligibility_or_wait_for_signer"
+            ));
         }
         if (rooms.stream().allMatch(RoomOutcome::resolved)
-                && rooms.stream().noneMatch(room -> "completed".equals(room.status()))) {
+                && rooms.stream().noneMatch(room -> "completed".equals(room.status())
+                || room.departed())) {
             blockers.add(new Blocker("NO_COMPLETED_ROOM", null));
         }
         return List.copyOf(blockers);
@@ -301,6 +306,13 @@ public class FinalizationService {
             return completed.get();
         }
 
+        var departure = rooms.stream()
+                .filter(RoomOutcome::departed)
+                .max(Comparator.comparing(RoomOutcome::resolutionRevision));
+        if (departure.isPresent()) {
+            return departure.get();
+        }
+
         var open = rooms.stream().filter(room -> !room.resolved()).toList();
 
         return open.size() == 1 ? open.get(0) : null;
@@ -311,7 +323,9 @@ public class FinalizationService {
     }
 
     private static List<Blocker> operationalBlockers(List<Blocker> blockers) {
-        return blockers.stream().map(blocker -> new Blocker(blocker.code(), null)).toList();
+        return blockers.stream()
+                .map(blocker -> new Blocker(blocker.code(), null, blocker.action()))
+                .toList();
     }
 
     private String reviewToken(UUID visit, Evidence evidence, List<Blocker> blockers) {

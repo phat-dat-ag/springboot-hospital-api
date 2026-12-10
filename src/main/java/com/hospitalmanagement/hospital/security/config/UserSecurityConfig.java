@@ -186,6 +186,7 @@ public class UserSecurityConfig {
                         HttpMethod.POST,
                         "/api/v1/hospital/outpatient/room-encounters/*/start",
                         "/api/v1/hospital/outpatient/room-encounters/*/completion",
+                        "/api/v1/hospital/outpatient/room-encounters/*/departure",
                         "/api/v1/hospital/outpatient/room-encounters/*/pause",
                         "/api/v1/hospital/outpatient/room-encounters/*/resume"
                 ).hasRole("DOCTOR")

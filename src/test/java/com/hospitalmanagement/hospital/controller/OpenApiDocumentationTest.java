@@ -315,6 +315,28 @@ class OpenApiDocumentationTest {
     }
 
     @Test
+    void phaseSixOneDocumentsDepartureWorkStartAndSettlementConfirmation() throws Exception {
+        String outpatient = "$.paths['/api/v1/hospital/outpatient";
+        String departure = outpatient + "/room-encounters/{encounterId}/departure'].post";
+        String workStart = outpatient + "/ancillary/services/{serviceId}/orders/{orderId}"
+                + "/work-start'].post";
+        String settlement = outpatient + "/visits/{visitId}/settlement'].post";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(departure + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(departure + ".requestBody.required").value(true))
+                .andExpect(jsonPath(departure + ".responses['409']").exists())
+                .andExpect(jsonPath(workStart + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(workStart + ".responses['200']").exists())
+                .andExpect(jsonPath(settlement + ".responses['409']").exists())
+                .andExpect(jsonPath("$.components.schemas.DepartRoom.required")
+                        .value(containsInAnyOrder("reason", "clinicalNote")))
+                .andExpect(jsonPath("$.components.schemas.ConfirmSettlement.properties"
+                        + ".movementConfirmed.type").value("boolean"));
+    }
+
+    @Test
     void missingManagedPaymentKeyUsesTheDocumentedGenericError() throws Exception {
         mockMvc.perform(post("/api/v1/hospital/outpatient/visits/{visitId}/examination-payment",
                         "10000000-0000-4000-8000-000000000001")

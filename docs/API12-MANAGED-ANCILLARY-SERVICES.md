@@ -9,20 +9,21 @@ envelope and `Cache-Control: no-store`.
 | `GET /ancillary/catalog` | DOCTOR with an active linked Hospital profile and active User account. Lists active priced services and optional BHYT patient-pay estimates. Room assignment is unnecessary for the catalog. |
 | `POST /room-encounters/{encounterId}/ancillary-orders` | Currently assigned eligible DOCTOR in a paid, started room. Returns 201 or 200 replay. |
 | `GET /room-encounters/{encounterId}/ancillary-orders` | Currently assigned DOCTOR for a paid room that has a start timestamp. Returns the orders and the clinical requests, including after room completion. |
-| `POST /room-encounters/{encounterId}/ancillary-orders/{orderId}/cancel` | Currently assigned eligible DOCTOR. Cancels ordered or started work before performance. |
+| `POST /room-encounters/{encounterId}/ancillary-orders/{orderId}/cancel` | Currently assigned eligible DOCTOR. Cancels an ordered or claimed service before physical work begins. |
 | `GET /visits/{visitId}/ancillary-finance` | STAFF with an active cashier assignment. Returns the visit revision, balances and financial order list. |
 | `POST /visits/{visitId}/ancillary-authorizations` | Assigned STAFF cashier. Commits approval and any money received. Returns 201 or 200 replay. |
 | `POST /visits/{visitId}/ancillary-deposits` | Assigned STAFF cashier. Records an agreed deposit for anticipated work, without assigning it to an order. Returns 201 or 200 replay. |
 | `GET /ancillary/services/{serviceId}/worklist` | STAFF with an active grant for the selected service. Lists ordered and in-progress work. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/start` | STAFF granted the service. Claims a specific approved order. |
+| `POST /ancillary/services/{serviceId}/orders/{orderId}/work-start` | Assigned performer with a current service grant. Records that physical work began. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/performance` | The same currently granted performer. Posts the performed service and its charge. |
 | `PUT /ancillary/services/{serviceId}/orders/{orderId}/result-draft` | Performer for the initial result. The performer or an assigned verifier can enter a correction. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/result-verification` | STAFF with a verifier grant for the service, distinct from the draft author. |
 | `GET /ancillary/services/{serviceId}/orders/{orderId}/results` | STAFF granted the service. The draft author and verifier can read drafts. |
 | `GET /visits/{visitId}/room-encounters/{encounterId}/ancillary-orders/{orderId}/results` | Currently assigned DOCTOR for the ordering room. Returns verified revisions. All three IDs must match. |
 
-Successful reads, cancellation, start, performance, draft writes and
-verification return 200. The start and performance routes take no request
+Successful reads, cancellation, claim, work start, performance, draft writes
+and verification return 200. The three work actions take no request
 body. Required inputs for writes are shown below. Order creation and cashier
 authorization both require `Idempotency-Key`, 1–128 ASCII letters, digits,
 dots, underscores, tildes or hyphens.
@@ -142,11 +143,16 @@ Money from the advance stays available for later work or a
 ## Performance and result lifecycle
 
 Orders begin in `ordered` with stage `awaiting_authorization`. Approval changes
-the stage to `authorized`. The start request claims the order and changes its
-status to `in_progress`. Both start and performance recheck the order's own
-coverage. Performance records the time, moves the stage to `awaiting_result`,
-and posts the fixed patient/BHYT charge against that exact order. An identical
-performance retry by its performer returns the existing work.
+the stage to `authorized`. The empty-body `POST /ancillary/services/{serviceId}/orders/{orderId}/start`
+claims the order and changes its status to `in_progress`. When physical work
+begins, for example when a sample is collected, the assigned performer sends
+an empty-body `POST /ancillary/services/{serviceId}/orders/{orderId}/work-start`.
+The response includes `stage: "work_started"` and `workStartedAt`. Retrying
+returns the original start. The charge posts once when the same performer
+sends the empty-body `POST /ancillary/services/{serviceId}/orders/{orderId}/performance`.
+This records `performedAt` and moves the stage to `awaiting_result`.
+The performance endpoint still accepts work performed in one step before
+room departure. For these orders, `workStartedAt` is the performance time.
 
 After performance, submit the first draft with `expectedRevision: 0`. A lab
 result has one numeric measurement and unit. An imaging or other service has
@@ -180,8 +186,20 @@ service.
 
 Required unresolved orders block Phase 2 completion only in their ordering
 room. Skip requires resolving every pending order in that room. The assigned
-physician can cancel unperformed work with `{"reason":"Patient requested cancellation."}`.
-Performed work proceeds through verification and retains its charge and history.
+physician can cancel an ordered or merely claimed service that has no actual
+start or performance record. For patient refusal, send
+`{"reason":"Patient declined the ordered service and left."}` to
+`POST /room-encounters/{encounterId}/ancillary-orders/{orderId}/cancel`.
+Cancellation releases the reservation and posts zero charge. Any money
+already received stays on the visit for cashier settlement.
+
+After room departure, finish and charge work with a recorded actual start.
+Already performed work goes straight to result entry and verification.
+Unstarted orders require explicit cancellation, including orders that were
+claimed. Finalization review identifies `record_refusal_and_cancel`,
+`complete_performance`, `record_or_verify_result`, or `verify_result` as
+the next action. Verified electronic results remain available through the
+existing doctor and assigned-service result GET routes without a printout.
 
 | Error | Meaning |
 | --- | --- |
@@ -212,7 +230,7 @@ performer and a distinct verifier access to both services.
 | Performer | `POST /ancillary/services/{serviceId}/orders/{orderId}/start` | Before approval, expect 409 `ANCILLARY_DEPOSIT_REQUIRED`. The order remains available. |
 | Cashier | `GET /visits/{visitId}/ancillary-finance` | Read `data.revision` and review the financial orders and balance. |
 | Cashier | `POST /visits/{visitId}/ancillary-authorizations` | Header `Idempotency-Key: demo-blood-deposit`. Send `expectedRevision`, `orderIds` and `receivedVnd: 120000`. The 201 response has `data.id`, `decision: ancillary_deposit` and `paymentId`. An identical retry returns 200. |
-| Performer | `POST /ancillary/services/{serviceId}/orders/{orderId}/start`, then `POST /ancillary/services/{serviceId}/orders/{orderId}/performance` | Empty body for both. `data.order.stage` becomes `awaiting_result` after performance. |
+| Performer | Claim with `/start`, record physical work with `/work-start`, then post `/performance` on the service order. | Send empty bodies. `data.order.stage` becomes `awaiting_result` after performance. |
 | Performer | `PUT /ancillary/services/{serviceId}/orders/{orderId}/result-draft` | Send the lab draft above. Use `data.id` as `draftId`. |
 | Verifier | `POST /ancillary/services/{serviceId}/orders/{orderId}/result-verification` | Send `{"draftId":"<reviewed-draft-uuid>"}`. The first published `data.revision` is `1`. |
 | Physician | `GET /visits/{visitId}/room-encounters/{encounterId}/ancillary-orders/{orderId}/results` | Review `data.current.values` for the ordering room. |

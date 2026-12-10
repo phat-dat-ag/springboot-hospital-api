@@ -173,7 +173,7 @@ class AncillaryWorkService {
         }
 
         if (!List.of("ordered", "in_progress").contains(state.order().status())
-                || state.order().performedAt() != null
+                || state.order().workStartedAt() != null
         ) {
             throw new BusinessException(ErrorCode.ANCILLARY_ORDER_STATE);
         }
@@ -192,7 +192,7 @@ class AncillaryWorkService {
         var state = ancillaryAccess.scopedOrder(order, service, actor, true, false);
         requireApproved(state);
 
-        if (!"ordered".equals(state.order().status())) {
+        if (!"ordered".equals(state.order().status()) || state.roomDeparted()) {
             throw new BusinessException(ErrorCode.ANCILLARY_ORDER_STATE);
         }
 
@@ -206,20 +206,37 @@ class AncillaryWorkService {
     }
 
     @Transactional
+    public WorkItem begin(UUID service, UUID order, UUID actor) {
+        var state = ancillaryAccess.scopedOrder(order, service, actor, true, false);
+        requirePerformer(state, actor);
+
+        if (state.order().workStartedAt() != null) {
+            return state.item();
+        }
+
+        if (!"in_progress".equals(state.order().status()) || state.roomDeparted()) {
+            throw new BusinessException(ErrorCode.ANCILLARY_ORDER_STATE);
+        }
+
+        ancillaryOrderStore.recordWorkStart(order, state.order().visitId(), actor);
+        var started = ancillaryAccess.requireOrder(order);
+        event(started, actor, "update", "ancillary_work_begun", null);
+
+        return started.item();
+    }
+
+    @Transactional
     public WorkItem perform(UUID service, UUID order, UUID actor) {
         var state = ancillaryAccess.scopedOrder(order, service, actor, true, false);
-
-        requireApproved(state);
-
-        if (!actor.equals(state.performerId())) {
-            throw new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED);
-        }
+        requirePerformer(state, actor);
 
         if (state.order().performedAt() != null) {
             return state.item();
         }
 
-        if (!"in_progress".equals(state.order().status())) {
+        if (!"in_progress".equals(state.order().status())
+                || (state.roomDeparted() && state.order().workStartedAt() == null)
+        ) {
             throw new BusinessException(ErrorCode.ANCILLARY_ORDER_STATE);
         }
 
@@ -230,6 +247,14 @@ class AncillaryWorkService {
         event(performed, actor, "update", "ancillary_work_performed", "performance_recorded");
 
         return performed.item();
+    }
+
+    private void requirePerformer(OrderState state, UUID actor) {
+        requireApproved(state);
+
+        if (!actor.equals(state.performerId())) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED);
+        }
     }
 
     private void requireApproved(OrderState state) {

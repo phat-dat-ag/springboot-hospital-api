@@ -10,6 +10,7 @@ import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Ticket;
 import com.hospitalmanagement.hospital.outpatient.intake.ReceptionService;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignDoctor;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.CallRoom;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.DepartRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.PauseRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.QueuePage;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.ResumeRoom;
@@ -247,6 +248,23 @@ public class RoomCareController extends BaseController {
     ) {
         return success(
                 roomCareService.doctorAction(encounterId, RoomAction.COMPLETE, authentication),
+                noStore(HttpStatus.OK)
+        );
+    }
+
+    @PostMapping("/room-encounters/{encounterId}/departure")
+    public ResponseEntity<@NonNull APIResponse<RoomProgress>> depart(
+            @PathVariable
+            UUID encounterId,
+
+            @Valid
+            @RequestBody
+            DepartRoom request,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                roomCareService.depart(encounterId, request, authentication),
                 noStore(HttpStatus.OK)
         );
     }

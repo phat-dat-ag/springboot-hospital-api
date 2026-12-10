@@ -20,7 +20,7 @@ public final class EncounterTransitions {
             case ARRIVED -> target == EncounterStatus.IN_PROGRESS
                     || target == EncounterStatus.CANCELLED;
             case IN_PROGRESS -> target == EncounterStatus.COMPLETED;
-            case PAUSED, COMPLETED, CANCELLED, ENTERED_IN_ERROR -> false;
+            case PAUSED, LEFT_DURING_CARE, COMPLETED, CANCELLED, ENTERED_IN_ERROR -> false;
         };
     }
 }

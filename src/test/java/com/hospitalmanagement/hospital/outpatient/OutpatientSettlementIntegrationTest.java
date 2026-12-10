@@ -262,21 +262,261 @@ class OutpatientSettlementIntegrationTest extends ManagedOutpatientApiFixture {
     }
 
     @Test
-    void staffedSkipAfterCareDoesNotQualifyForAdministrativeClosure() throws Exception {
+    void pausedDeparturePreservesStartedWorkAndLeavesAnUncollectedBalancePending() throws Exception {
+        Actor registrar = actor(3);
+        Actor cashier = cashier();
+        Actor operator = actor(3);
+        Actor worker = actor(3);
+        Actor verifier = actor(3);
+        Doctor doctor = doctor();
+        UUID room = room(operator);
+        JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"), List.of(room), "BHYT");
+        UUID visit = id(paid, "id");
+        UUID encounter = open(paid, room, operator, doctor);
+        UUID service = tariff(worker, verifier, operator);
+        UUID started = order(encounter, service, doctor);
+        UUID unstarted = order(encounter, service, doctor);
+        String underway = work(service, started);
+        String claimed = work(service, unstarted);
+
+        approve(visit, cashier, started, 0, true, "Synthetic deferred payment")
+                .andExpect(status().isCreated());
+        approve(visit, cashier, unstarted, 500_000, true, "Synthetic advance")
+                .andExpect(status().isCreated());
+        post(underway + "/start", worker, null).andExpect(status().isOk());
+        post(claimed + "/start", worker, null).andExpect(status().isOk());
+        post(underway + "/work-start", verifier, null).andExpect(status().isForbidden());
+        post(underway + "/work-start", worker, null)
+                .andExpect(jsonPath("$.data.order.stage").value("work_started"));
+        post(ROOM_CARE + encounter + "/pause", doctor.actor(), Map.of("orderIds", List.of(started)))
+                .andExpect(status().isOk());
+
+        var departure = departure();
+        post(ROOM_CARE + encounter + "/departure", operator, departure)
+                .andExpect(status().isForbidden());
+        post(ROOM_CARE + encounter + "/departure", doctor().actor(), departure)
+                .andExpect(status().isNotFound());
+        JsonNode departed = data(post(ROOM_CARE + encounter + "/departure", doctor.actor(), departure)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("left_during_care"))
+                .andExpect(jsonPath("$.data.ticket.status").value("cancelled")));
+        assertThat(departed.get("startedAt").asText()).isNotBlank();
+        assertThat(data(post(ROOM_CARE + encounter + "/departure", doctor.actor(), departure)
+                .andExpect(status().isOk()))).isEqualTo(departed);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM encounter_status_histories
+                WHERE encounter_id = ? AND to_status = 'left_during_care'
+                """, Integer.class, encounter)).isEqualTo(1);
+
+        JsonNode blocked = data(get(visitPath(visit) + "/finalization-review", doctor.actor())
+                .andExpect(jsonPath("$.data.canFinalize").value(false))
+                .andExpect(jsonPath("$.data.blockers[*].action", hasItem("complete_performance")))
+                .andExpect(jsonPath("$.data.blockers[*].action", hasItem("record_refusal_and_cancel"))));
+        post(visitPath(visit) + "/finalization", doctor.actor(), signature(blocked))
+                .andExpect(status().isConflict());
+        get(visitPath(visit) + "/settlement-review", cashier)
+                .andExpect(jsonPath("$.data.status").value("awaiting_clinical_signature"))
+                .andExpect(jsonPath("$.data.breakdown.examinationRefundVnd").value(0))
+                .andExpect(jsonPath("$.data.reviewToken").doesNotExist());
+
+        post(claimed + "/performance", worker, null).andExpect(status().isConflict());
+        post(claimed + "/work-start", worker, null).andExpect(status().isConflict());
+        cancel(encounter, unstarted, doctor).andExpect(status().isOk());
+        cancel(encounter, started, doctor).andExpect(status().isConflict());
+        get(visitPath(visit) + "/ancillary-finance", cashier)
+                .andExpect(jsonPath("$.data.balance.committedNotPerformedVnd").value(PROPOSED_VND));
+        assertThat(chargeCount(unstarted)).isZero();
+        assertThat(chargeCount(started)).isZero();
+        post(underway + "/performance", worker, null).andExpect(status().isOk());
+        post(underway + "/performance", worker, null).andExpect(status().isOk());
+        assertThat(chargeCount(started)).isEqualTo(1);
+
+        get(visitPath(visit) + "/finalization-review", doctor.actor())
+                .andExpect(jsonPath("$.data.blockers[*].action", hasItem("record_or_verify_result")));
+        JsonNode draft = resultDraft(underway, worker);
+        get(visitPath(visit) + "/finalization-review", doctor.actor())
+                .andExpect(jsonPath("$.data.blockers[*].action", hasItem("verify_result")));
+        post(underway + "/result-verification", verifier, Map.of("draftId", id(draft, "id")))
+                .andExpect(status().isOk());
+        get(visitPath(visit) + "/room-encounters/" + encounter + "/ancillary-orders/"
+                + started + "/results", doctor.actor())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.current.values.text")
+                        .value("Synthetic verified findings."));
+
+        JsonNode review = data(get(visitPath(visit) + "/finalization-review", doctor.actor())
+                .andExpect(jsonPath("$.data.canFinalize").value(true))
+                .andExpect(jsonPath("$.data.clinicalOutcome").value("incomplete_care"))
+                .andExpect(jsonPath("$.data.responsibleEncounterId").value(encounter.toString()))
+                .andExpect(jsonPath("$.data.evidence.rooms[0].departureNote")
+                        .value(departure.get("clinicalNote")))
+                .andExpect(jsonPath("$.data.evidence.clinical[0].activeDiagnosisIds").isEmpty()));
+        post(visitPath(visit) + "/finalization", doctor.actor(), signature(review))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.clinicalOutcome").value("incomplete_care"));
+
+        JsonNode settlement = settlementReview(visit, cashier);
+        long due = PROPOSED_VND - 500_000;
+        assertThat(settlement.get("movementConfirmationRequired").asBoolean()).isTrue();
+        assertThat(settlement.get("breakdown").get("balanceVnd").asLong()).isEqualTo(due);
+        var command = new HashMap<>(confirmation(settlement));
+        post(visitPath(visit) + "/settlement", cashier, command)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTPATIENT_SETTLEMENT_MOVEMENT_REQUIRED"));
+        assertThat(closureRecords(visit)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM outpatient_money_movements
+                WHERE visit_id = ? AND kind IN ('settlement_collection', 'settlement_refund')
+                """, Integer.class, visit)).isZero();
+
+        command.put("movementConfirmed", true);
+        post(visitPath(visit) + "/settlement", cashier, command)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.balanceVnd").value(due));
+        post(visitPath(visit) + "/settlement", cashier, command).andExpect(status().isOk());
+    }
+
+    @Test
+    void completedRoomTakesSignerPriorityAndOnlyUnvisitedRoomIsRefunded() throws Exception {
+        Actor registrar = actor(3);
+        Actor cashier = cashier();
+        Actor operator = actor(3);
+        Doctor firstDoctor = doctor();
+        Doctor secondDoctor = doctor();
+        UUID first = room(operator);
+        UUID second = room(operator);
+        UUID third = room(operator);
+        JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"),
+                List.of(first, second, third), "BHYT");
+        UUID visit = id(paid, "id");
+
+        UUID completed = open(paid, first, operator, firstDoctor);
+        finish(completed, firstDoctor);
+        UUID departed = open(paid, second, operator, secondDoctor);
+        post(ROOM_CARE + departed + "/skip", operator, Map.of("reason", "Synthetic refusal"))
+                .andExpect(status().isConflict());
+        post(ROOM_CARE + departed + "/departure", secondDoctor.actor(), departure())
+                .andExpect(status().isOk());
+        skip(id(roomFrom(paid, third), "encounterId"), operator);
+
+        get(visitPath(visit) + "/finalization-review", secondDoctor.actor())
+                .andExpect(jsonPath("$.data.responsibleDoctorId").value(firstDoctor.id().toString()))
+                .andExpect(jsonPath("$.data.canFinalize").value(false))
+                .andExpect(jsonPath("$.data.evidence.rooms[*].departureNote").isEmpty());
+        sign(visit, firstDoctor);
+
+        JsonNode review = settlementReview(visit, cashier);
+        assertThat(review.get("breakdown").get("examinationRefundVnd").asLong())
+                .isEqualTo(EXAMINATION_VND);
+        assertThat(review.get("breakdown").get("balanceVnd").asLong()).isEqualTo(-EXAMINATION_VND);
+        var command = new HashMap<>(confirmation(review));
+        command.put("movementConfirmed", false);
+        post(visitPath(visit) + "/settlement", cashier, command).andExpect(status().isConflict());
+        assertThat(closureRecords(visit)).isZero();
+        command.put("movementConfirmed", true);
+        post(visitPath(visit) + "/settlement", cashier, command)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.movementKind").value("settlement_refund"));
+    }
+
+    @Test
+    void latestDepartureIsResponsibleWhenNoRoomCompletes() throws Exception {
+        Actor registrar = actor(3);
+        Actor cashier = cashier();
+        Actor operator = actor(3);
+        Doctor firstDoctor = doctor();
+        Doctor latestDoctor = doctor();
+        UUID first = room(operator);
+        UUID latest = room(operator);
+        JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"),
+                List.of(first, latest), "BHYT");
+        UUID visit = id(paid, "id");
+        UUID firstEncounter = open(paid, first, operator, firstDoctor);
+        post(ROOM_CARE + firstEncounter + "/departure", firstDoctor.actor(), departure())
+                .andExpect(status().isOk());
+        UUID latestEncounter = open(paid, latest, operator, latestDoctor);
+        String prescriptions = ROOM_CARE + latestEncounter + "/prescriptions";
+        JsonNode draft = data(post(prescriptions, latestDoctor.actor(), Map.of(
+                "requestId", UUID.randomUUID(), "items", List.of()
+        )).andExpect(status().isCreated()));
+        post(ROOM_CARE + latestEncounter + "/departure", latestDoctor.actor(), departure())
+                .andExpect(status().isOk());
+
+        jdbc.update("UPDATE doctors SET license_expires_on = DATE '2000-01-01' WHERE id = ?",
+                latestDoctor.id());
+        get(visitPath(visit) + "/settlement-review", cashier)
+                .andExpect(jsonPath("$.data.responsibleDoctorId").value(latestDoctor.id().toString()))
+                .andExpect(jsonPath("$.data.responsibleEncounterId").value(latestEncounter.toString()))
+                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("RESPONSIBLE_DOCTOR_UNAVAILABLE")))
+                .andExpect(jsonPath("$.data.blockers[*].action",
+                        hasItem("restore_responsible_doctor_eligibility_or_wait_for_signer")))
+                .andExpect(jsonPath("$.data.reviewToken").doesNotExist());
+        jdbc.update("UPDATE doctors SET license_expires_on = NULL WHERE id = ?", latestDoctor.id());
+
+        get(visitPath(visit) + "/finalization-review", latestDoctor.actor())
+                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("PRESCRIPTION_DRAFT_PENDING")));
+        post(prescriptions + "/" + id(draft, "id") + "/discard", latestDoctor.actor(), Map.of(
+                "expectedRevision", draft.get("revision").asInt(),
+                "reason", "Synthetic draft abandoned after the patient left."
+        )).andExpect(status().isOk());
+
+        JsonNode review = data(get(visitPath(visit) + "/finalization-review", latestDoctor.actor())
+                .andExpect(jsonPath("$.data.canFinalize").value(true)));
+        var command = signature(review);
+        post(visitPath(visit) + "/finalization", firstDoctor.actor(), command)
+                .andExpect(status().isForbidden());
+        post(visitPath(visit) + "/finalization", latestDoctor.actor(), command)
+                .andExpect(status().isCreated());
+        post(visitPath(visit) + "/finalization", latestDoctor.actor(), command)
+                .andExpect(status().isOk());
+        get(visitPath(visit) + "/finalization", latestDoctor.actor())
+                .andExpect(jsonPath("$.data.clinicalOutcome").value("incomplete_care"));
+    }
+
+    @Test
+    void competingCompletionAndDepartureResolveOnlyOnceAndKeepZeroBalanceClosure() throws Exception {
         Actor registrar = actor(3);
         Actor cashier = cashier();
         Actor operator = actor(3);
         Doctor doctor = doctor();
         UUID room = room(operator);
-        JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"), List.of(room), "BHYT");
+        UUID otherRoom = room(operator);
+        JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"),
+                List.of(room, otherRoom), "BHYT");
+        UUID visit = id(paid, "id");
         UUID encounter = open(paid, room, operator, doctor);
-        skip(encounter, operator);
+        writeChart(encounter, doctor.actor(), null);
 
-        get(visitPath(id(paid, "id")) + "/settlement-review", cashier)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.breakdown.examinationRefundVnd").value(0))
-                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("POST_CARE_DISPOSITION_REQUIRED")))
-                .andExpect(jsonPath("$.data.reviewToken").doesNotExist());
+        assertThat(race(
+                () -> post(ROOM_CARE + encounter + "/completion", doctor.actor(), null)
+                        .andReturn().getResponse().getStatus(),
+                () -> post(ROOM_CARE + encounter + "/departure", doctor.actor(), departure())
+                        .andReturn().getResponse().getStatus()
+        )).containsExactlyInAnyOrder(200, 409);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM encounter_status_histories
+                WHERE encounter_id = ? AND to_status IN ('completed', 'left_during_care')
+                """, Integer.class, encounter)).isEqualTo(1);
+
+        UUID other = open(paid, otherRoom, operator, doctor);
+        post(ROOM_CARE + other + "/departure", doctor.actor(), departure())
+                .andExpect(status().isOk());
+        sign(visit, doctor);
+        post(visitPath(visit) + "/settlement", cashier, confirmation(settlementReview(visit, cashier)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.balanceVnd").value(0))
+                .andExpect(jsonPath("$.data.movementId").doesNotExist());
+    }
+
+    private static Map<String, Object> departure() {
+        return Map.of("reason", "Patient left before the examination could be finished",
+                "clinicalNote", "Initial assessment obtained. Further evaluation remains pending.");
+    }
+
+    private int chargeCount(UUID order) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM outpatient_charges WHERE ancillary_order_id = ?
+                """, Integer.class, order);
     }
 
     private UUID open(JsonNode paid, UUID room, Actor operator, Doctor doctor) throws Exception {
@@ -363,11 +603,15 @@ class OutpatientSettlementIntegrationTest extends ManagedOutpatientApiFixture {
     }
 
     private void verify(String work, Actor worker, Actor verifier) throws Exception {
-        JsonNode draft = data(send(put(work + "/result-draft"), worker, Map.of(
-                "expectedRevision", 0, "text", "Synthetic verified findings."
-        )).andExpect(status().isOk()));
+        JsonNode draft = resultDraft(work, worker);
         post(work + "/result-verification", verifier, Map.of("draftId", id(draft, "id")))
                 .andExpect(status().isOk());
+    }
+
+    private JsonNode resultDraft(String work, Actor worker) throws Exception {
+        return data(send(put(work + "/result-draft"), worker, Map.of(
+                "expectedRevision", 0, "text", "Synthetic verified findings."
+        )).andExpect(status().isOk()));
     }
 
     private void sign(UUID visit, Doctor doctor) throws Exception {

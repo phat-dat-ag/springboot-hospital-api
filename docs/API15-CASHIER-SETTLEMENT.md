@@ -20,19 +20,22 @@ Hospital envelope and `Cache-Control: no-store`.
 
 Clinical closure requires the eligible doctor of the latest completed room
 to sign the [overall conclusion](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#visit-finalization-and-history).
-A later skip leaves that signing responsibility with the completed room.
-An unavailable physician is reported as `RESPONSIBLE_DOCTOR_UNAVAILABLE`.
-The cashier uses the operational review to route the patient.
+When no room completed, the doctor of the latest `left_during_care` room
+signs. The cashier review reports `CLINICAL_SIGNATURE_REQUIRED` and the
+responsible doctor and encounter. If it also reports
+`RESPONSIBLE_DOCTOR_UNAVAILABLE`, wait for the signer or arrange to restore
+their eligibility. Pending ancillary work or verification must be resolved.
 
 An authorized room operator records a patient's choice with
 `POST /room-encounters/{encounterId}/skip` and
 `{"reason":"Synthetic patient requested to skip this room."}` under
 `/api/v1/hospital/outpatient`. The ticket becomes `cancelled` and remains
 readable by ID. A room skipped before examination began is refundable at
-the price originally paid. A room with a start timestamp retains its paid
-fee even if staff use the existing post-care skip. A paused room stays
-unresolved. If care began but every room was skipped, the review exposes
-`POST_CARE_DISPOSITION_REQUIRED` for operational follow-up.
+the price originally paid. A room with a recorded departure after care began
+retains its examination fee. A paused room stays unresolved. Historical
+post-care skips retain their original allocation. If a historical visit has
+only skips with care already started, the review can still report
+`POST_CARE_DISPOSITION_REQUIRED`.
 
 If the patient skips all paid rooms before examination and has no ancillary
 orders, the cashier can use administrative closure. Supply a nonblank
@@ -51,6 +54,25 @@ patient charges minus deposits minus refundable examination allocations.
 Positive means collect, negative means refund, and zero closes without a
 balancing movement. In the ledger, retained examination fees are included
 once in patient due and the full examination payment once in prior payments.
+
+For a visit with a departure and a nonzero balance,
+`movementConfirmationRequired: true` means the cashier must explicitly
+confirm the collection or refund. While the patient is absent and money has
+yet to move, leave settlement pending. The review continues to show the
+outstanding `balanceVnd`. Send the following only after the actual collection
+or refund. Missing or false confirmation returns
+`409 OUTPATIENT_SETTLEMENT_MOVEMENT_REQUIRED` with no ledger entry.
+
+```json
+{
+  "requestId": "40000000-0000-4000-8000-000000000019",
+  "reviewToken": "<server-issued-64-hex-token>",
+  "movementConfirmed": true
+}
+```
+
+A zero-balance departure closes after the same cashier authorization using
+only the request UUID and token.
 
 For a synthetic visit with one completed and one skipped room, the following
 is an excerpt from a successful review. The figures are integer VND.

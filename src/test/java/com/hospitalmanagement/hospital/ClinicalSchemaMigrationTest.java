@@ -52,7 +52,7 @@ class ClinicalSchemaMigrationTest {
             "outpatient_room_awaited_orders", "clinical_conclusion_templates",
             "ancillary_tariffs", "outpatient_administrative_closures",
             "pharmacy_staff_assignments", "pharmacy_products", "pharmacy_stock_lots",
-            "pharmacy_stock_movements"
+            "pharmacy_stock_movements", "ancillary_work_starts"
     );
 
     private static Flyway flyway;
@@ -143,8 +143,32 @@ class ClinicalSchemaMigrationTest {
                     """);
         }
 
+        assertThat(configuration.target("28").load().migrate().migrationsExecuted).isEqualTo(1);
+        String beforeDepartureMigration = historicalSnapshot();
+
         flyway = configuration.target("latest").load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(historicalSnapshot()).isEqualTo(beforeDepartureMigration);
+    }
+
+    private static String historicalSnapshot() throws SQLException {
+        try (Connection connection = connect();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("""
+                     SELECT jsonb_build_object(
+                         'encounters', (SELECT jsonb_agg(to_jsonb(e) - 'departure_note' ORDER BY id)
+                             FROM medical_encounters e),
+                         'finalizations', (SELECT jsonb_agg(to_jsonb(f) ORDER BY visit_id)
+                             FROM outpatient_finalizations f),
+                         'settlements', (SELECT jsonb_agg(to_jsonb(s) ORDER BY visit_id)
+                             FROM outpatient_settlements s),
+                         'sales', (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM pharmacy_sales p)
+                     )::text
+                     """)) {
+            assertThat(result.next()).isTrue();
+
+            return result.getString(1);
+        }
     }
 
     private static void seedHistoricallySettledVisit(Statement statement) throws SQLException {

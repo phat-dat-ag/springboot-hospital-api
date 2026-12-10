@@ -239,6 +239,23 @@ public class AncillaryController extends BaseController {
         ));
     }
 
+    @PostMapping("/ancillary/services/{serviceId}/orders/{orderId}/work-start")
+    public ResponseEntity<@NonNull APIResponse<WorkItem>> begin(
+            @PathVariable
+            UUID serviceId,
+
+            @PathVariable
+            UUID orderId,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return ok(ancillaryWorkService.begin(
+                serviceId,
+                orderId,
+                EncounterAccess.actorId(authentication)
+        ));
+    }
+
     @PostMapping("/ancillary/services/{serviceId}/orders/{orderId}/performance")
     public ResponseEntity<@NonNull APIResponse<WorkItem>> perform(
             @PathVariable

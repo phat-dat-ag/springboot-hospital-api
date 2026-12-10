@@ -65,6 +65,9 @@ public final class AncillaryDtos {
             Long confirmedPatientPayVnd,
             UUID authorizationId,
             Instant orderedAt,
+
+            Instant workStartedAt,
+
             Instant performedAt,
             Instant resolvedAt
     ) {
