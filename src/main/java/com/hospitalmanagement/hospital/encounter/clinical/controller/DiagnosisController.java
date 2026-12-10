@@ -3,6 +3,7 @@ package com.hospitalmanagement.hospital.encounter.clinical.controller;
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
+import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.ConclusionTemplate;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.Page;
 import com.hospitalmanagement.hospital.encounter.clinical.dto.ClinicalDtos.RecordDiagnosis;
 import com.hospitalmanagement.hospital.encounter.clinical.repository.DiagnosisRepository.Code;
@@ -68,6 +69,22 @@ public class DiagnosisController extends BaseController {
     ) {
         return success(
                 clinicalDocumentationService.diagnoses(id, page, size, authentication),
+                response(HttpStatus.OK)
+        );
+    }
+
+    @GetMapping("/conclusion-templates")
+    public ResponseEntity<@NonNull APIResponse<Page<ConclusionTemplate>>> conclusionTemplates(
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @RequestParam(defaultValue = "20")
+            int size,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                clinicalDocumentationService.conclusionTemplates(page, size, authentication),
                 response(HttpStatus.OK)
         );
     }

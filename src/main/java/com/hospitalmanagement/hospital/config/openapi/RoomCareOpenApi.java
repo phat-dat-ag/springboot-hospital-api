@@ -57,6 +57,28 @@ final class RoomCareOpenApi {
         );
 
         api.describe(
+                POST,
+                OUTPATIENT + "/room-encounters/{encounterId}/pause",
+                "Release the room while the assigned physician awaits selected results",
+                response(200, "Original room and ticket paused"),
+                BAD_REQUEST,
+                response(404, "Paid room encounter outside the assignment"),
+                response(409, "Room is not in progress or selected results are already ready"),
+                DOCTOR_LOOKUP_LIMIT
+        );
+
+        api.describe(
+                POST,
+                OUTPATIENT + "/room-encounters/{encounterId}/resume",
+                "Resume the paused encounter and reclaim its original ticket",
+                response(200, "Original room and ticket serving"),
+                BAD_REQUEST,
+                response(404, "Paid room encounter outside the assignment"),
+                response(409, "Room occupied, patient active elsewhere or awaited results pending"),
+                DOCTOR_LOOKUP_LIMIT
+        );
+
+        api.describe(
                 PUT,
                 OUTPATIENT + "/room-encounters/{encounterId}/physician",
                 "Assign or replace the physician as an operator of this room",
@@ -101,7 +123,7 @@ final class RoomCareOpenApi {
         api.describe(
                 GET,
                 OUTPATIENT + "/rooms/{roomId}/tickets",
-                "List active tickets in an assigned room and clinic date",
+                "List waiting, missed, paused and serving tickets by clinic date",
                 response(200, "OK"),
                 response(400, "Invalid room, clinic date or page")
         );
@@ -141,7 +163,7 @@ final class RoomCareOpenApi {
                 response(200, "OK"),
                 BAD_REQUEST,
                 response(404, "Ticket outside this room"),
-                response(409, "Room occupied, stale timestamp or ticket cannot be recovered")
+                response(409, "Room occupied, patient active elsewhere or ticket state conflict")
         );
 
         api.describe(

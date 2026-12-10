@@ -165,6 +165,8 @@ public class UserSecurityConfig {
                         "/api/v1/hospital/encounters/*/notes/**",
                         "/api/v1/hospital/diagnosis-codes",
                         "/api/v1/hospital/diagnosis-codes/",
+                        "/api/v1/hospital/conclusion-templates",
+                        "/api/v1/hospital/conclusion-templates/",
                         "/api/v1/hospital/encounters/*/diagnoses",
                         "/api/v1/hospital/encounters/*/diagnoses/",
                         "/api/v1/hospital/patients/*/encounters",
@@ -183,7 +185,9 @@ public class UserSecurityConfig {
                 .requestMatchers(
                         HttpMethod.POST,
                         "/api/v1/hospital/outpatient/room-encounters/*/start",
-                        "/api/v1/hospital/outpatient/room-encounters/*/completion"
+                        "/api/v1/hospital/outpatient/room-encounters/*/completion",
+                        "/api/v1/hospital/outpatient/room-encounters/*/pause",
+                        "/api/v1/hospital/outpatient/room-encounters/*/resume"
                 ).hasRole("DOCTOR")
 
                 .requestMatchers(

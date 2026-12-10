@@ -9,12 +9,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +37,74 @@ class ManagedRoomCareIntegrationTest extends ManagedOutpatientApiFixture {
                 "spring.datasource.password",
                 () -> System.getenv("CLINICAL_ROOM_DB_PASSWORD")
         );
+    }
+
+    @Test
+    void recallsAnyPassedNumberWithoutChangingTheWaitingOrder() throws Exception {
+        Actor registrar = actor(3);
+        Actor cashier = cashier();
+        Actor operator = actor(3);
+        Doctor doctor = doctor();
+        UUID room = room(operator);
+        var missed = new HashMap<Integer, JsonNode>();
+        List<Integer> passed = List.of(7, 10, 12);
+
+        for (int number = 1; number <= 15; number++) {
+            JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"),
+                    List.of(room), "BHYT");
+
+            if (number >= 13) {
+                continue;
+            }
+
+            JsonNode ticket = call(room, operator);
+            assertThat(ticket.get("number").asInt()).isEqualTo(number);
+            UUID encounter = id(ticket, "encounterId");
+            String path = ROOMS + room + "/tickets/" + id(ticket, "id");
+
+            if (passed.contains(number)) {
+                missed.put(number, data(post(path + "/miss", operator, ticketChange(ticket))
+                        .andExpect(status().isOk())));
+            } else if (number == 8) {
+                assign(id(paid, "id"), encounter, operator, doctor);
+                post(ROOM_CARE + encounter + "/arrival", operator, null)
+                        .andExpect(status().isOk());
+                post(ROOM_CARE + encounter + "/start", doctor.actor(), null)
+                        .andExpect(status().isOk());
+                writeChart(encounter, doctor.actor(), null);
+                post(ROOM_CARE + encounter + "/completion", doctor.actor(), null)
+                        .andExpect(status().isOk());
+                get(path, operator).andExpect(jsonPath("$.data.status").value("served"));
+            } else {
+                post(ROOM_CARE + encounter + "/skip", operator, Map.of("reason", "Synthetic skip"))
+                        .andExpect(status().isOk());
+            }
+        }
+
+        String queue = ROOMS + room + "/tickets";
+        get(queue, operator)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].number").value(contains(7, 10, 12, 13, 14, 15)))
+                .andExpect(jsonPath("$.data.items[*].status").value(
+                        contains("missed", "missed", "missed", "waiting", "waiting", "waiting")
+                ));
+
+        JsonNode selected = missed.get(10);
+        UUID ticketId = id(selected, "id");
+        post(queue + "/" + ticketId + "/recover", operator, ticketChange(selected))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(ticketId.toString()))
+                .andExpect(jsonPath("$.data.number").value(10))
+                .andExpect(jsonPath("$.data.encounterId").value(selected.get("encounterId").asText()));
+        JsonNode seven = missed.get(7);
+        post(queue + "/" + id(seven, "id") + "/recover", operator, ticketChange(seven))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTPATIENT_ROOM_BUSY"));
+
+        UUID encounter = id(selected, "encounterId");
+        post(ROOM_CARE + encounter + "/skip", operator, Map.of("reason", "Synthetic skip"))
+                .andExpect(status().isOk());
+        assertThat(call(room, operator).get("number").asInt()).isEqualTo(13);
     }
 
     @Test
@@ -107,6 +177,9 @@ class ManagedRoomCareIntegrationTest extends ManagedOutpatientApiFixture {
         get(ROOMS + first + "/tickets", roomStaff)
                 .andExpect(jsonPath("$.data.items[0].id").value(firstCall.get("id").asText()))
                 .andExpect(jsonPath("$.data.items[0].status").value("missed"));
+        post(firstTicket + "/recover", roomStaff, ticketChange(missed))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTPATIENT_ROOM_STATE"));
 
         JsonNode note = writeChart(secondEncounter, firstDoctor.actor(), null);
         assign(visitId, secondEncounter, roomStaff, replacement);

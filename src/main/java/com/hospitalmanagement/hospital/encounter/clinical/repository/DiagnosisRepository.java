@@ -85,8 +85,10 @@ public class DiagnosisRepository {
         return jdbc.sql("""
                         SELECT d.id AS diagnosis_id, d.diagnosing_doctor_id, d.is_primary,
                             d.clinical_description, d.status, d.diagnosed_at,
-                            c.id, c.coding_system, c.system_version, c.code, c.description
-                        FROM encounter_diagnoses d JOIN diagnosis_codes c ON c.id = d.diagnosis_code_id
+                            d.diagnosis_code_id AS id, d.catalog_system AS coding_system,
+                            d.catalog_version AS system_version, d.catalog_code AS code,
+                            d.catalog_description AS description
+                        FROM encounter_diagnoses d
                         WHERE d.encounter_id = :encounter AND d.status = 'active'
                         ORDER BY d.is_primary DESC, d.diagnosed_at DESC, d.id DESC
                         LIMIT :limit OFFSET :offset

@@ -29,6 +29,16 @@ final class ClinicalOpenApi {
 
         api.describe(
                 GET,
+                HOSPITAL + "/conclusion-templates",
+                "List active clinical conclusion templates by code",
+                response(200, "Conclusion template page"),
+                response(400, "Invalid page"),
+                DOCTOR_REQUIRED,
+                DOCTOR_LOOKUP_LIMIT
+        );
+
+        api.describe(
+                GET,
                 ENCOUNTERS + "/{id}/conclusion",
                 "Read the currently assigned encounter's own conclusion",
                 response(200, "Assigned encounter conclusion"),
@@ -43,11 +53,11 @@ final class ClinicalOpenApi {
         api.describe(
                 PUT,
                 ENCOUNTERS + "/{id}/conclusion",
-                "Set the assigned encounter's independent clinical conclusion",
+                "Set the encounter conclusion with an optional coded template",
                 response(200, "Conclusion stored"),
                 response(400, "Invalid request"),
                 DOCTOR_REQUIRED,
-                response(404, "Missing or out-of-scope resource"),
+                response(404, "Encounter outside assignment or active template not found"),
                 response(409, "Encounter, lock or draft revision conflict"),
                 response(500, "Required persistence failed"),
                 DOCTOR_LOOKUP_LIMIT
@@ -94,7 +104,7 @@ final class ClinicalOpenApi {
         api.describe(
                 POST,
                 ENCOUNTERS + "/{id}/notes",
-                "Create a draft assessment",
+                "Create a draft assessment or patient-reported history note",
                 response(201, "Clinical request succeeded"),
                 response(400, "Invalid request"),
                 DOCTOR_REQUIRED,

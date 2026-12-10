@@ -86,7 +86,10 @@ BEGIN
     END IF;
 
     UPDATE medical_encounters SET status = 'in_progress', started_at = now()
-    WHERE id = ANY(encounters);
+    WHERE id = encounters[1];
+    PERFORM pg_temp.expect_failure(format(
+        'UPDATE medical_encounters SET status = ''arrived'' WHERE id = %L',
+        encounters[2]), '23505');
     INSERT INTO outpatient_room_staff_assignments(encounter_id, visit_id, room_id,
         staff_user_id, assigned_by_user_id)
     VALUES (encounters[1], visit, rooms[1], actor, actor) RETURNING id INTO assignment;
@@ -132,7 +135,8 @@ BEGIN
     WHERE id = prescription;
 
     UPDATE medical_encounters SET status = 'completed', ended_at = now(), resolved_at = now(),
-        resolved_by_user_id = actor, clinical_conclusion = 'Synthetic conclusion'
+        started_at = COALESCE(started_at, now()), resolved_by_user_id = actor,
+        clinical_conclusion = 'Synthetic conclusion'
     WHERE id = ANY(encounters[1:4]);
 
     UPDATE medical_encounters SET status = 'skipped', resolved_at = now(),

@@ -10,7 +10,9 @@ import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Ticket;
 import com.hospitalmanagement.hospital.outpatient.intake.ReceptionService;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignDoctor;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.CallRoom;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.PauseRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.QueuePage;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.ResumeRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomAction;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomProgress;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomTicket;
@@ -38,7 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -243,6 +247,44 @@ public class RoomCareController extends BaseController {
     ) {
         return success(
                 roomCareService.doctorAction(encounterId, RoomAction.COMPLETE, authentication),
+                noStore(HttpStatus.OK)
+        );
+    }
+
+    @PostMapping("/room-encounters/{encounterId}/pause")
+    public ResponseEntity<@NonNull APIResponse<RoomProgress>> pause(
+            @PathVariable
+            UUID encounterId,
+
+            @Valid
+            @RequestBody
+            PauseRoom request,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                roomCareService.pause(encounterId, request, authentication),
+                noStore(HttpStatus.OK)
+        );
+    }
+
+    @PostMapping("/room-encounters/{encounterId}/resume")
+    public ResponseEntity<@NonNull APIResponse<RoomProgress>> resume(
+            @PathVariable
+            UUID encounterId,
+
+            @Valid
+            @RequestBody(required = false)
+            ResumeRoom request,
+
+            JwtAuthenticationToken authentication
+    ) {
+        List<UUID> acknowledged = request == null
+                ? List.of()
+                : request.acknowledgedCancelledOrderIds();
+
+        return success(
+                roomCareService.resume(encounterId, acknowledged, authentication),
                 noStore(HttpStatus.OK)
         );
     }

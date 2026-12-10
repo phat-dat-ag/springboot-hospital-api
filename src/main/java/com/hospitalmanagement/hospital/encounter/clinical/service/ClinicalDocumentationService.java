@@ -156,6 +156,7 @@ public class ClinicalDocumentationService {
         Note note = clinicalDocumentationRepository.insertNote(
                 id,
                 scope.doctor(),
+                request.type() == null ? "assessment" : request.type(),
                 safeContent(request.content())
         );
 
@@ -292,14 +293,32 @@ public class ClinicalDocumentationService {
         Context scope = scope(id, authentication, true);
 
         try {
+            String templateCode = request.templateCode();
+            String templateText = null;
+
+            if (templateCode != null) {
+                templateCode = safeContent(templateCode).strip();
+                templateText = clinicalDocumentationRepository.activeTemplateForShare(templateCode)
+                        .orElseThrow(() -> new BusinessException(
+                                ErrorCode.CONCLUSION_TEMPLATE_NOT_FOUND
+                        ))
+                        .text();
+            }
+
+            String storedCode = templateCode;
+            String storedText = templateText;
             var updated = PersistenceLogging.observeWrite(
                     "ClinicalDocumentationService.updateConclusion",
                     () -> jdbc.sql("""
-                                    UPDATE medical_encounters SET clinical_conclusion = :conclusion
+                                    UPDATE medical_encounters SET clinical_conclusion = :conclusion,
+                                        conclusion_template_code = :code,
+                                        conclusion_template_text = :text
                                     WHERE id = :id AND status = 'in_progress'
                                     RETURNING updated_at
                                     """)
                             .param("conclusion", conclusion)
+                            .param("code", storedCode)
+                            .param("text", storedText)
                             .param("id", id)
                             .query(OffsetDateTime.class)
                             .optional()
@@ -312,7 +331,12 @@ public class ClinicalDocumentationService {
 
             writeAudit(scope, AuditOperation.UPDATE, "medical_encounters", id, updatedAt);
 
-            return new ClinicalDtos.Conclusion(conclusion, updatedAt);
+            return new ClinicalDtos.Conclusion(
+                    conclusion,
+                    updatedAt,
+                    storedCode,
+                    storedText
+            );
         } catch (DataAccessException failure) {
             throw new BusinessException(ErrorCode.CLINICAL_DOCUMENTATION_FAILED);
         }
@@ -334,8 +358,27 @@ public class ClinicalDocumentationService {
 
         return new ClinicalDtos.Conclusion(
                 scope.encounter().getClinicalConclusion(),
-                scope.encounter().getUpdatedAt()
+                scope.encounter().getUpdatedAt(),
+                scope.encounter().getConclusionTemplateCode(),
+                scope.encounter().getConclusionTemplateText()
         );
+    }
+
+    public Page<ClinicalDtos.ConclusionTemplate> conclusionTemplates(
+            int page,
+            int size,
+            JwtAuthenticationToken authentication
+    ) {
+        UUID actor = EncounterAccess.actorId(authentication);
+        EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
+
+        long offset = offset(page, size);
+
+        encounterAccess.requireActiveDoctor(actor);
+
+        var templates = clinicalDocumentationRepository.conclusionTemplates(offset, size + 1);
+
+        return page(templates, page, size);
     }
 
     public Page<DiagnosisRepository.Code> diagnosisCodes(

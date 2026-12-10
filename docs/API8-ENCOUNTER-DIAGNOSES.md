@@ -28,7 +28,10 @@ entry id into diagnosisCodeId when recording a diagnosis.
 
 The doctor and diagnosis timestamp are assigned by the service and database.
 The description is optional and limited to 2,000 characters. Primary defaults
-to false. The diagnosis, initial history and write audit commit atomically.
+to false for accompanying diagnoses. The recorded code, system, version and
+display description are captured when the diagnosis is stored. Catalog edits
+leave that recorded information readable. The diagnosis, initial history and
+write audit commit atomically.
 The existing database indexes enforce one active primary and one active
 instance of the same code per encounter. A duplicate returns `409 ENCOUNTER_DIAGNOSIS_CONFLICT`.
 
@@ -50,7 +53,7 @@ managed visit.
 {"conclusion":"Synthetic visit concluded."}
 ~~~
 
-The field is required, nonblank, and limited to 4,000 characters. The server
+The `conclusion` field is required, nonblank, and limited to 4,000 characters. The server
 rejects control NUL characters. A successful 200 returns data.conclusion and
 data.updatedAt. PUT replaces the previous conclusion and appends a write
 audit. `GET /api/v1/hospital/encounters/{id}/conclusion` takes no query or body.
@@ -60,6 +63,15 @@ rules apply. Writes after completion return `409 CLINICAL_ENCOUNTER_NOT_IN_PROGR
 Assessment, structured diagnosis, and conclusion are stored independently.
 The conclusion is scoped to the encounter. For managed care it records the
 room's clinical summary. Room completion is a separate request.
+
+Use `GET /api/v1/hospital/conclusion-templates` to list active `code` and `text`
+values for an eligible doctor. The catalog uses the same `page`, `size`, and
+`hasNext` convention as diagnosis search. Add an optional `templateCode` to
+the PUT body alongside the patient-specific `conclusion`. The response then
+includes the recorded `templateCode` and `templateText`. Subsequent template
+edits leave the encounter snapshot intact. Omitting the code stores a
+free-text conclusion. Unknown or inactive codes return
+`404 CONCLUSION_TEMPLATE_NOT_FOUND`.
 
 ## Complete the encounter
 

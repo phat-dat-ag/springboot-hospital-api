@@ -8,6 +8,7 @@ public enum EncounterStatus {
     SCHEDULED("scheduled"),
     ARRIVED("arrived"),
     IN_PROGRESS("in_progress"),
+    PAUSED("paused"),
     COMPLETED("completed"),
     CANCELLED("cancelled"),
     ENTERED_IN_ERROR("entered_in_error");
