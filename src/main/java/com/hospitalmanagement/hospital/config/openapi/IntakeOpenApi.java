@@ -47,7 +47,7 @@ final class IntakeOpenApi {
                 response(200, "Original ticket replayed"),
                 response(201, "Ticket issued"),
                 BAD_REQUEST,
-                response(409, "Request ID conflicts with its original use")
+                response(409, "Request ID conflict or reception lane full for the clinic day")
         );
 
         api.describe(

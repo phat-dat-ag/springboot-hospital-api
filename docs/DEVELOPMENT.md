@@ -338,6 +338,25 @@ Follow the [synthetic Phase 4 sequence](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZA
 for an authenticated manual check. The Maven resource path and Compose
 Flyway mount both use the parent Hospital migration directory.
 
+### Phase 4.2 verification
+
+Use separate empty PostgreSQL 17 databases `clinical_phase42_test`,
+`clinical_intake_test`, and `clinical_schema_test`. For the Phase 4.2 suite,
+set `CLINICAL_PHASE42_TESTS=true` and configure `CLINICAL_PHASE42_JDBC_URL`,
+`CLINICAL_PHASE42_DB_USER`, and `CLINICAL_PHASE42_DB_PASSWORD`. Enable the
+existing intake and database gates above. The schema suite creates synthetic
+V20 records before exercising the upgrade through V23. The Phase 4.2 suite
+starts with the full migration chain and uses MockMvc with a test JWT decoder
+and a User lookup stub.
+
+```powershell
+mvn -B -ntp '-Dtest=Phase42IntegrationTest,OutpatientIntakeIntegrationTest,ClinicalSchemaMigrationTest,OpenApiDocumentationTest' '-Dhospital.openapi.snapshot=target/phase42-openapi.json' test
+```
+
+For an HTTP walkthrough, reuse the [Phase 1 fixtures](#phase-1-intake-verification).
+Configure departments and shifts as ADMIN, then use existing room and doctor
+UUIDs with the [Phase 4.2 API guide](API14-RECEPTION-IDENTITY-AND-SCHEDULING.md).
+
 ## Authentication and User lookup failures
 
 Clinical actions verify User bearer claims in the filter chain before controller code. Doctor paths then resolve the JWT subject through a local `doctors.external_user_id` link and check the current account through `DoctorEligibility` and `UserServiceClient.getAccountWithValidRole`. The lookup uses `GET /internal/users/{id}` with the [separate Hospital service token](../INTERNAL-JWT.md). User returns current account data even if the account is inactive.

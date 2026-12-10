@@ -14,6 +14,7 @@ import com.hospitalmanagement.hospital.outpatient.intake.ReceptionQueueStore.Tic
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -154,6 +155,19 @@ public class ReceptionService {
 
     public Ticket get(UUID id) {
         return required(id, false).ticket();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireServingClaim(UUID id, UUID actor) {
+        TicketState state = required(id, true);
+
+        if (!state.changedBy().equals(actor)) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ACCESS_DENIED);
+        }
+
+        if (state.visitId() != null || !"serving".equals(state.ticket().status())) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_TICKET_STATE);
+        }
     }
 
     public TicketPage list(ReceptionQueue category, LocalDate date, long after, int size) {
