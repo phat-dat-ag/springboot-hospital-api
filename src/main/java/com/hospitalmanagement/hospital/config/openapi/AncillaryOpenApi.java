@@ -86,6 +86,15 @@ final class AncillaryOpenApi {
         );
 
         api.describe(
+                POST,
+                OUTPATIENT + "/ancillary/services/{serviceId}/orders/{orderId}/work-start",
+                "Record actual work beginning as the assigned performer",
+                response(200, "Physical work start recorded"),
+                response(404, "Order outside the selected service"),
+                response(409, "Order has no authorization or work cannot begin")
+        );
+
+        api.describe(
                 GET,
                 OUTPATIENT + "/ancillary/services/{serviceId}/worklist",
                 "List assigned-service ancillary work and its authorization state",

@@ -24,20 +24,23 @@ and [development guide](DEVELOPMENT.md).
 4. The registrar or cashier retrieves the paid visit and its ticket summary.
    The patient can attend the registered rooms in any order. Room STAFF call
    and check in the patient, assign an eligible physician, and can record a
-   patient-requested skip.
+   patient-requested skip before care begins.
 5. The assigned physician starts and charts in each room. Room staff
    can recover a missed ticket at its original queue and number. The
    [room care guide](API11-MANAGED-ROOM-CARE.md) covers both workflows.
 6. When the physician orders ancillary work for a started room, the cashier
    reviews the visit balance and approves the specific orders. Assigned
-   ancillary staff perform the work, enter a result and have a distinct
+   ancillary staff record actual work start, perform the work, enter a result and have a distinct
    verifier publish it. Required results gate completion of the ordering room.
    See the [ancillary workflow](API12-MANAGED-ANCILLARY-SERVICES.md).
 7. If the room needs a prescription, the assigned physician drafts and signs
    it while care is in progress. Drafts must be signed or discarded before
    the room completes or is skipped.
-8. Complete or validly skip each room and resolve every ancillary order. The
-   doctor of the latest completed room signs the overall conclusion. See the
+8. Complete each room, skip it before care begins, or record departure
+   after care starts. Cancel refused orders that never began. Finish and verify
+   orders whose work began. The doctor of the latest completed room signs
+   the overall conclusion. If no room completed, the doctor of the latest
+   departure room signs. See the
    [finalization guide](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md).
 9. The assigned cashier reviews the ledger and settles the balance. If all
    rooms were skipped before care, the cashier closes the visit
@@ -94,7 +97,7 @@ Use an isolated environment. Start with current STAFF and DOCTOR accounts, a loc
 | --- | --- |
 | `POST /api/v1/hospital/encounters` | Managed paid intake now progresses through room care, finalization, and a signed visit detail for one or several rooms. It still requires the reception and payment workflow and uses a different replay identifier. Legacy callers retain encounter registration and replay. |
 | `GET /api/v1/hospital/encounters` and `GET /api/v1/hospital/encounters/assigned` | Room-specific queues, the current ticket, and visit progress cover Phase 2. Verify a replacement for the legacy cross-room assigned worklist before retiring it. |
-| `GET /api/v1/hospital/encounters/{id}` and `PATCH /api/v1/hospital/encounters/{id}/status` | Visit progress and room arrival, start, completion and skip cover managed care. Compatibility encounter detail and transitions stay available to existing callers. |
+| `GET /api/v1/hospital/encounters/{id}` and `PATCH /api/v1/hospital/encounters/{id}/status` | Visit progress and room arrival, start, completion, skip and departure cover managed care. Compatibility encounter detail and transitions stay available to existing callers. |
 | `GET /api/v1/hospital/patients/{id}/encounters` and `GET /api/v1/hospital/encounters/{id}/status-history` | The signed managed detail is available at `GET /api/v1/hospital/outpatient/visits/{visitId}/finalization`. It is signer-scoped and indexed by visit, so it does not replace the patient-wide legacy list or encounter timeline. |
 | `GET /api/v1/hospital/doctors`, patient APIs, vitals, notes, diagnoses and conclusion | Shared catalog, identity and chart capabilities continue to support current callers. |
 

@@ -36,21 +36,26 @@ class FinalizationRepository {
         return jdbcClient.sql("""
                         SELECT e.id, e.room_id, r.code, r.name, e.doctor_id, e.status,
                                e.resolved_at, e.resolved_by_user_id, e.resolution_reason,
-                               e.resolution_revision
+                               e.resolution_revision, e.departure_note
                         FROM medical_encounters e JOIN outpatient_rooms r ON r.id = e.room_id
                         WHERE e.visit_id = :visit ORDER BY e.id
                         """)
                 .param("visit", visit)
                 .query((row, index) -> {
                     OffsetDateTime resolvedAt = row.getObject("resolved_at", OffsetDateTime.class);
+                    String status = row.getString("status");
+                    String reason = row.getString("resolution_reason");
+
                     return new RoomOutcome(
                             row.getObject("id", UUID.class), row.getObject("room_id", UUID.class),
                             row.getString("code"), row.getString("name"),
                             row.getObject("doctor_id", UUID.class), row.getString("status"),
                             resolvedAt == null ? null : resolvedAt.toInstant(),
                             row.getObject("resolved_by_user_id", UUID.class),
-                            row.getString("resolution_reason"),
-                            row.getObject("resolution_revision", Long.class)
+                            "skipped".equals(status) ? reason : null,
+                            row.getObject("resolution_revision", Long.class),
+                            "left_during_care".equals(status) ? reason : null,
+                            row.getString("departure_note")
                     );
                 }).list();
     }

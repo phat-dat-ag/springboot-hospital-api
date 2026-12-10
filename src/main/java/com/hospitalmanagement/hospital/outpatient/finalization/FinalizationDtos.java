@@ -2,6 +2,8 @@ package com.hospitalmanagement.hospital.outpatient.finalization;
 
 import com.hospitalmanagement.hospital.outpatient.prescription.PrescriptionDtos.Item;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -49,15 +51,23 @@ public final class FinalizationDtos {
 
             String skipReason,
 
-            Long resolutionRevision
+            Long resolutionRevision,
+
+            String departureReason,
+
+            String departureNote
     ) {
         public RoomOutcome withoutClinicalText() {
             return new RoomOutcome(encounterId, roomId, roomCode, roomName, doctorId, status,
-                    resolvedAt, resolvedBy, null, resolutionRevision);
+                    resolvedAt, resolvedBy, null, resolutionRevision, null, null);
         }
 
         public boolean resolved() {
-            return "completed".equals(status) || "skipped".equals(status);
+            return "completed".equals(status) || "skipped".equals(status) || departed();
+        }
+
+        public boolean departed() {
+            return "left_during_care".equals(status);
         }
     }
 
@@ -129,6 +139,12 @@ public final class FinalizationDtos {
     ) {
     }
 
+    private static String clinicalOutcome(Evidence evidence) {
+        return evidence != null && evidence.rooms().stream().anyMatch(RoomOutcome::departed)
+                ? "incomplete_care"
+                : "completed_care";
+    }
+
     public record Blocker(
             String code,
 
@@ -158,6 +174,16 @@ public final class FinalizationDtos {
 
             Evidence evidence
     ) {
+        @JsonProperty("clinicalOutcome")
+        public String clinicalOutcome() {
+            if (!finalized && (evidence.rooms().stream().anyMatch(room -> !room.resolved())
+                    || evidence.rooms().stream().noneMatch(room ->
+                    room.departed() || "completed".equals(room.status())))) {
+                return null;
+            }
+
+            return FinalizationDtos.clinicalOutcome(evidence);
+        }
     }
 
     public record FinalizedVisit(
@@ -175,5 +201,9 @@ public final class FinalizationDtos {
 
             Evidence evidence
     ) {
+        @JsonProperty("clinicalOutcome")
+        public String clinicalOutcome() {
+            return FinalizationDtos.clinicalOutcome(evidence);
+        }
     }
 }

@@ -89,6 +89,8 @@ public class SettlementService {
                     && request.reviewToken().equals(original.token())
                     && actor.equals(outcome.cashierId())
                     && Objects.equals(reason, outcome.administrativeReason())
+                    && (!outcome.breakdown().requiresMovementConfirmation()
+                    || Boolean.TRUE.equals(request.movementConfirmed()))
             ) {
                 return new OutpatientWriteResult<>(outcome, true);
             }
@@ -113,6 +115,10 @@ public class SettlementService {
 
         if (ADMINISTRATIVE.equals(review.closureType()) != (reason != null)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        if (review.movementConfirmationRequired() && !Boolean.TRUE.equals(request.movementConfirmed())) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_SETTLEMENT_MOVEMENT_REQUIRED);
         }
 
         if (reason != null) {

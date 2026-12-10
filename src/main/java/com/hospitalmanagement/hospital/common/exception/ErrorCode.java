@@ -75,6 +75,8 @@ public enum ErrorCode {
     OUTPATIENT_REVIEW_STALE(HttpStatus.CONFLICT, "Review the current visit evidence before signing"),
     OUTPATIENT_FINALIZATION_CONFLICT(HttpStatus.CONFLICT, "The visit already has a finalization"),
     OUTPATIENT_SETTLEMENT_BLOCKED(HttpStatus.CONFLICT, "Resolve settlement review blockers first"),
+    OUTPATIENT_SETTLEMENT_MOVEMENT_REQUIRED(HttpStatus.CONFLICT,
+            "Confirm the actual collection or refund before settling this visit"),
     OUTPATIENT_SETTLEMENT_STALE(HttpStatus.CONFLICT, "Review the current settlement totals first"),
     OUTPATIENT_SETTLEMENT_CONFLICT(HttpStatus.CONFLICT, "The visit has already been settled"),
     PHARMACY_SETTLEMENT_REQUIRED(HttpStatus.CONFLICT, "Settle the outpatient visit before purchase"),

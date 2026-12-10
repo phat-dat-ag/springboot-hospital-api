@@ -1,5 +1,6 @@
 package com.hospitalmanagement.hospital.outpatient.settlement;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.hospitalmanagement.hospital.outpatient.finalization.FinalizationDtos.Blocker;
 
 import jakarta.validation.constraints.NotNull;
@@ -24,7 +25,9 @@ public final class SettlementDtos {
             String reviewToken,
 
             @Size(max = 500)
-            String administrativeReason
+            String administrativeReason,
+
+            Boolean movementConfirmed
     ) {
     }
 
@@ -60,6 +63,14 @@ public final class SettlementDtos {
 
             BigDecimal balanceVnd
     ) {
+        public boolean hasDeparture() {
+            return allocations.stream().anyMatch(room ->
+                    "left_during_care".equals(room.status()));
+        }
+
+        public boolean requiresMovementConfirmation() {
+            return hasDeparture() && balanceVnd.signum() != 0;
+        }
     }
 
     public record SettlementReview(
@@ -81,6 +92,10 @@ public final class SettlementDtos {
 
             Outcome settlement
     ) {
+        @JsonProperty("movementConfirmationRequired")
+        public boolean movementConfirmationRequired() {
+            return settlement == null && breakdown.requiresMovementConfirmation();
+        }
     }
 
     public record Outcome(

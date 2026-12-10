@@ -145,7 +145,12 @@ class PrescriptionService {
     @Transactional
     public Prescription discard(UUID encounter, UUID id, Discard request, JwtAuthenticationToken auth) {
         Scope scope = scope(encounter, auth, true);
-        requireInProgress(scope);
+        String roomStatus = scope.room().progress().status();
+
+        if (!"paused".equals(roomStatus) && !"left_during_care".equals(roomStatus)) {
+            requireInProgress(scope);
+        }
+
         Header header = find(encounter, id);
         requireDraft(header, request.expectedRevision());
 

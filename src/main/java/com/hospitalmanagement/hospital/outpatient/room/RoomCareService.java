@@ -16,6 +16,7 @@ import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientTicketRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignDoctor;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.DepartRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.PauseRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.QueuePage;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.RoomAction;
@@ -223,7 +224,7 @@ public class RoomCareService {
                     throw new BusinessException(ErrorCode.INVALID_REQUEST);
                 }
 
-                if (state.progress().resolvedAt() != null
+                if (state.progress().resolvedAt() != null || state.progress().startedAt() != null
                         || !List.of("waiting", "missed", "serving")
                         .contains(state.progress().ticket().status())
                 ) {
@@ -240,6 +241,52 @@ public class RoomCareService {
         }
 
         return requireEncounter(encounter).progress();
+    }
+
+    @Transactional
+    public RoomProgress depart(
+            UUID encounter,
+            DepartRoom request,
+            JwtAuthenticationToken authentication
+    ) {
+        UUID actor = EncounterAccess.actorId(authentication);
+
+        String reason = departureText(request.reason());
+        String clinicalNote = departureText(request.clinicalNote());
+
+        RoomState state = lockAssignedCare(encounter, actor, authentication);
+        RoomProgress current = state.progress();
+
+        if ("left_during_care".equals(current.status())
+                && actor.equals(state.resolvedBy())
+                && reason.equals(state.resolutionReason())
+                && clinicalNote.equals(state.departureNote())
+        ) {
+            return current;
+        }
+
+        boolean active = "in_progress".equals(current.status())
+                && "serving".equals(current.ticket().status());
+        boolean paused = "paused".equals(current.status())
+                && "paused".equals(current.ticket().status());
+
+        if (current.startedAt() == null || !(active || paused)) {
+            throw new BusinessException(ErrorCode.OUTPATIENT_ROOM_STATE);
+        }
+
+        roomCareStore.recordDeparture(state, actor, reason, clinicalNote);
+        transition(state, "cancelled", actor, "room_left_during_care");
+        audit(state, actor, "room_left_during_care");
+
+        return requireEncounter(encounter).progress();
+    }
+
+    private static String departureText(String value) {
+        if (value == null || value.isBlank() || value.indexOf(0) >= 0) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        return value.strip();
     }
 
     @Transactional

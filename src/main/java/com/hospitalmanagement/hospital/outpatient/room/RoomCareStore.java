@@ -37,7 +37,8 @@ public class RoomCareStore {
     private static final String PAID_ROOMS = """
             SELECT e.id AS encounter_id, e.visit_id, e.patient_id, e.doctor_id,
                    e.status AS room_status, e.updated_at, e.started_at, e.resolved_at,
-                   e.clinical_conclusion, r.id AS room_id, r.code, r.name,
+                   e.clinical_conclusion, e.resolved_by_user_id, e.resolution_reason,
+                   e.departure_note, r.id AS room_id, r.code, r.name,
                    t.id AS ticket_id, t.ticket_number, t.changed_at, t.status AS ticket_status,
                    c.clinic_date, paused.order_ids, paused.pending_ids, paused.cancelled_ids
             FROM medical_encounters e
@@ -109,6 +110,7 @@ public class RoomCareStore {
                             (e.status = 'in_progress' AND t.status = 'serving')
                             OR (e.status = 'paused' AND t.status = 'paused')
                             OR (e.status = 'completed' AND t.status = 'served')
+                            OR (e.status = 'left_during_care' AND t.status = 'cancelled')
                         ))
                         """)
                 .param("id", encounter)
@@ -261,27 +263,46 @@ public class RoomCareStore {
     }
 
     public UUID changeStatus(RoomState state, String target, UUID actor, String reason) {
+        return changeStatus(state, target, actor, reason, null);
+    }
+
+    public void recordDeparture(RoomState state, UUID actor, String reason, String clinicalNote) {
+        changeStatus(state, "left_during_care", actor, reason, clinicalNote);
+    }
+
+    private UUID changeStatus(
+            RoomState state,
+            String target,
+            UUID actor,
+            String reason,
+            String departureNote
+    ) {
         OffsetDateTime occurredAt = jdbcClient.sql("""
                         UPDATE medical_encounters
                         SET status = :target,
                             started_at = CASE WHEN :target = 'in_progress' AND started_at IS NULL
                                 THEN clock_timestamp()
                                 ELSE started_at END,
-                            ended_at = CASE WHEN :target = 'completed'
+                            ended_at = CASE WHEN :target IN ('completed', 'left_during_care')
                                 OR (:target = 'skipped' AND started_at IS NOT NULL)
                                 THEN greatest(clock_timestamp(), started_at) ELSE ended_at END,
-                            resolved_by_user_id = CASE WHEN :target IN ('completed', 'skipped')
+                            resolved_by_user_id = CASE
+                                WHEN :target IN ('completed', 'skipped', 'left_during_care')
                                 THEN CAST(:actor AS uuid) ELSE NULL END,
-                            resolved_at = CASE WHEN :target IN ('completed', 'skipped')
+                            resolved_at = CASE
+                                WHEN :target IN ('completed', 'skipped', 'left_during_care')
                                 THEN clock_timestamp() ELSE NULL END,
-                            resolution_reason = CASE WHEN :target = 'skipped'
-                                THEN :reason ELSE NULL END
+                            resolution_reason = CASE
+                                WHEN :target IN ('skipped', 'left_during_care')
+                                THEN :reason ELSE NULL END,
+                            departure_note = :departureNote
                         WHERE id = :id RETURNING updated_at
                         """)
                 .param("id", state.progress().encounterId())
                 .param("target", target)
                 .param("actor", actor)
                 .param("reason", reason)
+                .param("departureNote", departureNote)
                 .query(OffsetDateTime.class)
                 .single();
 
@@ -336,9 +357,14 @@ public class RoomCareStore {
                                 THEN 'verify_result'
                             WHEN EXISTS (SELECT 1 FROM ancillary_performances p WHERE p.order_id = o.id)
                                 OR o.status = 'completed' THEN 'record_or_verify_result'
+                            WHEN EXISTS (SELECT 1 FROM ancillary_work_starts s WHERE s.order_id = o.id)
+                                THEN 'complete_performance'
+                            WHEN e.status = 'left_during_care' THEN 'record_refusal_and_cancel'
                             ELSE 'perform_or_cancel'
                         END AS action
-                        FROM ancillary_orders o WHERE o.visit_id = :visit
+                        FROM ancillary_orders o
+                        JOIN medical_encounters e ON e.id = o.ordering_encounter_id
+                        WHERE o.visit_id = :visit
                         """ + UNRESOLVED_WORK)
                 .param("visit", visit)
                 .query(PendingAncillaryOrder.class)
@@ -394,7 +420,10 @@ public class RoomCareStore {
 
         return new RoomState(
                 progress, row.getObject("patient_id", UUID.class),
-                row.getString("clinical_conclusion")
+                row.getString("clinical_conclusion"),
+                row.getObject("resolved_by_user_id", UUID.class),
+                row.getString("resolution_reason"),
+                row.getString("departure_note")
         );
     }
 
@@ -430,7 +459,13 @@ public class RoomCareStore {
     public record RoomState(
             RoomProgress progress,
             UUID patientId,
-            String conclusion
+            String conclusion,
+
+            UUID resolvedBy,
+
+            String resolutionReason,
+
+            String departureNote
     ) {
     }
 

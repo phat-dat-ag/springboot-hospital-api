@@ -58,6 +58,17 @@ final class RoomCareOpenApi {
 
         api.describe(
                 POST,
+                OUTPATIENT + "/room-encounters/{encounterId}/departure",
+                "Record that the patient left during started or paused care",
+                response(200, "Room closed as incomplete and its ticket cancelled"),
+                BAD_REQUEST,
+                response(404, "Paid room encounter outside the assignment"),
+                response(409, "Room state changed or a different departure was recorded"),
+                DOCTOR_LOOKUP_LIMIT
+        );
+
+        api.describe(
+                POST,
                 OUTPATIENT + "/room-encounters/{encounterId}/pause",
                 "Release the room while the assigned physician awaits selected results",
                 response(200, "Original room and ticket paused"),

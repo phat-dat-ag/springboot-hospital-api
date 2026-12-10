@@ -19,6 +19,17 @@ public final class RoomCareDtos {
         ARRIVE, START, COMPLETE, SKIP
     }
 
+    public record DepartRoom(
+            @NotBlank
+            @Size(max = 500)
+            String reason,
+
+            @NotBlank
+            @Size(max = 4000)
+            String clinicalNote
+    ) {
+    }
+
     public record PauseRoom(
             @NotNull
             @Size(min = 1, max = 50)

@@ -16,7 +16,7 @@ Every successful body response is a Hospital envelope with `Cache-Control: no-st
 | `GET /room-encounters/{encounterId}/prescriptions/{prescriptionId}` | Current eligible physician in paid chart scope. Returns 200 with the scoped prescription and its items. This lets a newly assigned physician review and resolve a former assignee's draft. |
 | `PUT /room-encounters/{encounterId}/prescriptions/{prescriptionId}` | Current eligible physician who authored the draft. Send its integer `expectedRevision` and the full replacement `items` array. Returns 200 with the incremented `revision`. |
 | `POST /room-encounters/{encounterId}/prescriptions/{prescriptionId}/signature` | Current eligible author. Send `expectedRevision`. Returns 200 with the signed record. An identical replay of the current signature with the same revision and actor returns it. |
-| `POST /room-encounters/{encounterId}/prescriptions/{prescriptionId}/discard` | Current eligible physician of the in-progress room may resolve an unsigned draft, including a former assignee's draft. Send `expectedRevision` and a nonblank `reason` of up to 500 characters. Returns 200 with status `cancelled`. |
+| `POST /room-encounters/{encounterId}/prescriptions/{prescriptionId}/discard` | The current eligible physician of an in-progress, paused or departed room may resolve an unsigned draft, including a former assignee's draft. Send `expectedRevision` and a nonblank `reason` of up to 500 characters. Returns 200 with status `cancelled`. |
 | `POST /room-encounters/{encounterId}/prescriptions/{prescriptionId}/replacement` | Current eligible physician who originally signed the prescription. Send a new `requestId`, a nonblank `reason` (up to 500 characters), and 1–30 items. Atomically signs the replacement and records the original as `superseded`. Returns 201 or 200 for an identical replay. |
 
 Catalog identity comes from `medications.id` in an active
@@ -56,19 +56,35 @@ it. Rooms can complete without prescribing.
 | `GET /visits/{visitId}/finalization` | The original signing physician with a current active linked account. Returns 200 with the signed conclusion and evidence as reviewed at signing. Unknown, unsigned, and out-of-scope records return 404. |
 
 The assigned eligible doctor of the latest **completed** room signs the
-overall conclusion. Hospital selects that room by its recorded resolution
-revision. Later patient-requested skips leave that responsibility with the
-completed room. When the responsible doctor is unavailable or ineligible,
-the visit remains blocked. An all-skipped visit with no room care can use
+overall conclusion. If no room completed, the assigned eligible physician
+of the latest `left_during_care` room signs. Both rules use the recorded
+resolution revision. The review exposes the responsible encounter and doctor.
+If that physician is unavailable or ineligible, resolve
+`RESPONSIBLE_DOCTOR_UNAVAILABLE` by waiting for the physician or restoring
+their eligibility. An all-skipped visit with no room care can use
 [administrative cashier closure](API15-CASHIER-SETTLEMENT.md).
 
 `canFinalize` is true only when the caller is the responsible physician,
-all rooms are resolved, at least one room was completed, all ancillary work
-has verified results or was cancelled before performance, and outstanding
+all rooms are resolved, at least one room was completed or recorded a
+departure after care began, all ancillary work has verified results or was
+cancelled before work began, and outstanding
 prescription drafts and result corrections have been resolved. `evidence`
 groups room outcomes, room conclusions, signed-note and active-diagnosis IDs,
 current signed prescriptions, and verified result revisions by room. The
-read audit and final signature audit record the authenticated actor.
+read audit and final signature audit record the authenticated actor. A visit
+with a departure reports `clinicalOutcome: "incomplete_care"`, including
+mixed visits where another room completed. The signer's evidence includes
+each departure reason and note. The conclusion records the actual assessment,
+verified results and unresolved findings without requiring a diagnosis or a
+completed assessment for the departed room.
+
+```json
+{
+  "requestId": "40000000-0000-4000-8000-000000000018",
+  "reviewToken": "<server-issued-64-hex-token>",
+  "conclusion": "Initial assessment was limited. Lab result reviewed after departure. The remaining examination and follow-up are outstanding."
+}
+```
 
 The visit lock protects the review and finalization commands. A corrected
 result verified after review requires a new token. The overall conclusion

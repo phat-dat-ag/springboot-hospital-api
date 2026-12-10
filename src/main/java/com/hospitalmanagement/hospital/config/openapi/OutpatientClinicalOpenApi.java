@@ -38,7 +38,7 @@ final class OutpatientClinicalOpenApi {
                 response(201, "Settlement and any balancing movement posted"), BAD_REQUEST,
                 response(403, "Active cashier assignment required"),
                 response(404, "Paid managed visit unavailable"),
-                response(409, "Settlement blocked, stale, or already posted")
+                response(409, "Settlement blocked, stale, already posted, or movement unconfirmed")
         );
 
         api.describe(

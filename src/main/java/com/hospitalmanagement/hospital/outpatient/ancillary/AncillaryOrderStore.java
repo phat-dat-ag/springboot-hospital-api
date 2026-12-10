@@ -26,8 +26,10 @@ public class AncillaryOrderStore {
                    o.ordered_by_user_id, o.clinical_request, o.is_required, o.status,
                    o.price_vnd AS applied_price, o.estimated_patient_pay_vnd,
                    o.performer_user_id, o.ordered_at, o.resolved_at, v.payment_category,
-                   e.patient_id, s.id AS service_id, s.code, s.name, s.service_kind,
+                   e.patient_id, e.status AS room_status,
+                   s.id AS service_id, s.code, s.name, s.service_kind,
                    coverage.authorization_id, coverage.patient_pay_vnd, work.performed_at,
+                   COALESCE(started.started_at, work.performed_at) AS work_started_at,
                    draft.draft_id, o.tariff_id, tariff.bhyt_coverage_basis_points,
                    tariff.coverage_reference AS tariff_coverage_reference
             FROM ancillary_orders o
@@ -37,6 +39,7 @@ public class AncillaryOrderStore {
             JOIN patients p ON p.id = e.patient_id AND p.deleted_at IS NULL
             LEFT JOIN ancillary_authorization_orders coverage ON coverage.order_id = o.id
             LEFT JOIN ancillary_performances work ON work.order_id = o.id
+            LEFT JOIN ancillary_work_starts started ON started.order_id = o.id
             LEFT JOIN ancillary_result_drafts draft ON draft.order_id = o.id
             LEFT JOIN ancillary_tariffs tariff ON tariff.id = o.tariff_id
             WHERE o.order_request_key IS NOT NULL
@@ -142,6 +145,17 @@ public class AncillaryOrderStore {
                 .param("actor", actor)
                 .query(Boolean.class)
                 .optional();
+    }
+
+    public void recordWorkStart(UUID order, UUID visit, UUID actor) {
+        jdbc.sql("""
+                        INSERT INTO ancillary_work_starts(order_id, visit_id, performer_user_id)
+                        VALUES (:order, :visit, :actor)
+                        """)
+                .param("order", order)
+                .param("visit", visit)
+                .param("actor", actor)
+                .update();
     }
 
     public UUID create(
@@ -274,6 +288,7 @@ public class AncillaryOrderStore {
         String status = row.getString("status");
         UUID authorization = row.getObject("authorization_id", UUID.class);
         Instant performedAt = instant(row, "performed_at");
+        Instant workStartedAt = instant(row, "work_started_at");
         boolean hasDraft = row.getObject("draft_id") != null;
         CatalogService service = new CatalogService(
                 row.getObject("service_id", UUID.class),
@@ -294,12 +309,13 @@ public class AncillaryOrderStore {
                 service,
                 row.getBoolean("is_required"),
                 status,
-                stage(status, authorization, performedAt, hasDraft),
+                stage(status, authorization, workStartedAt, performedAt, hasDraft),
                 price,
                 row.getObject("estimated_patient_pay_vnd", Long.class),
                 row.getObject("patient_pay_vnd", Long.class),
                 authorization,
                 instant(row, "ordered_at"),
+                workStartedAt,
                 performedAt,
                 instant(row, "resolved_at")
         );
@@ -308,13 +324,15 @@ public class AncillaryOrderStore {
                 new WorkItem(order, row.getString("clinical_request")),
                 row.getObject("patient_id", UUID.class),
                 row.getObject("performer_user_id", UUID.class),
-                row.getString("payment_category")
+                row.getString("payment_category"),
+                row.getString("room_status")
         );
     }
 
     private static String stage(
             String status,
             UUID authorization,
+            Instant workStartedAt,
             Instant performedAt,
             boolean hasDraft
     ) {
@@ -323,7 +341,7 @@ public class AncillaryOrderStore {
             case "completed" -> hasDraft ? "correction_pending" : "verified";
             case "in_progress" -> {
                 if (performedAt == null) {
-                    yield "in_progress";
+                    yield workStartedAt == null ? "in_progress" : "work_started";
                 }
                 yield hasDraft ? "awaiting_verification" : "awaiting_result";
             }
@@ -335,10 +353,16 @@ public class AncillaryOrderStore {
             WorkItem item,
             UUID patientId,
             UUID performerId,
-            String category
+            String category,
+
+            String roomStatus
     ) {
         public Order order() {
             return item.order();
+        }
+
+        public boolean roomDeparted() {
+            return "left_during_care".equals(roomStatus);
         }
     }
 }

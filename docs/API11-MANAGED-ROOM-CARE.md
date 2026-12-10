@@ -85,7 +85,8 @@ Paths below are relative to `/api/v1/hospital/outpatient`.
 | `POST /room-encounters/{encounterId}/pause` | Currently assigned, eligible DOCTOR | Send `{"orderIds":["<same-room-order-uuid>"]}` with 1–50 distinct order IDs including a pending result. Returns 200 with the encounter and ticket in `paused` state. |
 | `POST /room-encounters/{encounterId}/resume` | Currently assigned, eligible DOCTOR | Send an empty body after verification. Returns 200 with the original encounter `in_progress` and ticket `serving`. |
 | `POST /room-encounters/{encounterId}/completion` | Currently assigned, eligible DOCTOR | Empty body. Completes an in-progress room and marks its ticket served. |
-| `POST /room-encounters/{encounterId}/skip` | Assigned room STAFF | `{"reason":"Patient requested to skip this room."}` records the requested skip and cancels that room ticket. |
+| `POST /room-encounters/{encounterId}/departure` | Currently assigned, eligible DOCTOR | Records that the patient left during started or paused care and cancels that room ticket. See the example below. |
+| `POST /room-encounters/{encounterId}/skip` | Assigned room STAFF | `{"reason":"Patient requested to skip this room."}` skips a room before care starts and cancels its ticket. |
 | `GET /visits/{visitId}/progress` | Registrar, assigned cashier, STAFF granted a room in the visit, or active DOCTOR assigned to an arrived or started room in the visit | Returns room and ticket IDs, display information, current physician ID, status, and progress timestamps. |
 
 Room actions return 200 with the updated room. Arrival records the attending
@@ -105,8 +106,8 @@ authorship remains.
 
 Completing a room requires a start timestamp, a signed assessment, exactly one
 active primary diagnosis and that room's own clinical conclusion. Authorized
-staff may skip an unresolved room with a nonblank reason of up to 500
-characters, including the last unresolved room. Skip retains clinical history
+staff may skip an unresolved room before care begins with a nonblank reason of
+up to 500 characters, including the last unresolved room. Skip retains history
 and its examination payment allocation. The overall visit remains available
 for later clinical finalization and settlement. Room order is discretionary.
 The progress view omits patient identifiers, clinical content and skip text.
@@ -118,18 +119,40 @@ room. The response identifies pending order UUIDs. See the
 An unsigned prescription draft also blocks completion or skip until the
 authorized room physician signs or discards it. A skip before room care makes
 the original examination allocation refundable during
-[cashier settlement](API15-CASHIER-SETTLEMENT.md). A later skip preserves the
-completed room doctor's signing responsibility. A skip after care began
-retains the examination fee.
-[Prescriptions and finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md)
+[cashier settlement](API15-CASHIER-SETTLEMENT.md).
+
+### Patient leaves after care starts
+
+The assigned doctor posts `/room-encounters/{encounterId}/departure` while
+the room is `in_progress` or `paused`. Send a nonblank `reason` of up to
+500 characters and a nonblank `clinicalNote` of up to 4,000 characters. Record
+what was assessed, what is unresolved and any follow-up given.
+
+```json
+{
+  "reason": "Patient left while awaiting the lab result.",
+  "clinicalNote": "Initial history and vital signs obtained. Examination was incomplete. Review the verified result and document the follow-up plan."
+}
+```
+
+The response has room status `left_during_care` and ticket status
+`cancelled`. The room and patient slots are released. The original start,
+ticket and event history, chart, orders and results remain attached to the
+encounter. The examination allocation is retained. An identical request by
+the assigned doctor returns 200 and the existing outcome. A different
+departure request or competing pause, resume, completion, or skip on the
+resolved room returns 409. The progress response omits the clinical note and
+reason. They appear in the responsible signer's
+[finalization evidence](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#visit-finalization-and-history).
 
 ### Pause for results and resume
 
 A pause releases both serving slots and preserves the ticket number, encounter,
 original start time, assigned doctor, clinical records and histories. A paused
 room stays unresolved in finalization review. Its chart is readable by the
-assigned doctor. Chart edits, new orders, prescription changes and completion
-require resumed care. Cashier authorization, ancillary performance, result
+assigned doctor. Chart edits, new orders, prescribing and completion
+require resumed care. The assigned doctor can discard an unsigned prescription
+draft while paused. Cashier authorization, ancillary performance, result
 verification and result reads continue through their existing routes.
 
 Visit progress and the pause response include `awaitedResults` for the paused
@@ -168,7 +191,7 @@ cancellation returns `ANCILLARY_RESULTS_PENDING` with order IDs.
 Use the paid room encounter UUID, never the visit UUID, under
 `/api/v1/hospital/encounters/{id}`. The existing chart routes apply the
 managed assignment and room state explicitly. The current DOCTOR can chart in
-progress and read paused or completed rooms. Calling and assignment alone do not open
+progress and read paused, completed or departed rooms. Calling and assignment alone do not open
 the chart. A replaced physician and a physician assigned elsewhere receive
 404. Skipped encounters retain history and end ordinary chart access.
 

@@ -459,7 +459,7 @@ class AncillaryWorkflowIntegrationTest extends ManagedOutpatientApiFixture {
     }
 
     @Test
-    void distinguishesUnknownAndConfirmedZeroBhytAndPreservesWorkOnSkip() throws Exception {
+    void distinguishesUnknownAndConfirmedZeroBhytAndPreservesWorkOnDeparture() throws Exception {
         Actor registrar = actor(3);
         Actor cashier = cashier();
         Actor operator = actor(3);
@@ -496,11 +496,14 @@ class AncillaryWorkflowIntegrationTest extends ManagedOutpatientApiFixture {
         String skip = ROOM_CARE + encounter + "/skip";
         post(skip, operator, Map.of("reason", "Synthetic patient request"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.details[0].message").value(pending.toString()));
-        cancel(encounter, pending, physician);
-        post(skip, operator, Map.of("reason", "Synthetic patient request"))
+                .andExpect(jsonPath("$.code").value("OUTPATIENT_ROOM_STATE"));
+        post(ROOM_CARE + encounter + "/departure", physician.actor(), Map.of(
+                "reason", "Synthetic patient request",
+                "clinicalNote", "First result verified. Remaining evaluation incomplete."
+        ))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("skipped"));
+                .andExpect(jsonPath("$.data.status").value("left_during_care"));
+        cancel(encounter, pending, physician);
 
         assertThat(charges(order)).isEqualTo(1);
         assertThat(jdbc.queryForObject("""

@@ -232,8 +232,13 @@ class ManagedRoomCareIntegrationTest extends ManagedOutpatientApiFixture {
         post(ROOM_CARE + thirdEncounter + "/skip", outsider, Map.of("reason", "Patient request"))
                 .andExpect(status().isForbidden());
         post(ROOM_CARE + thirdEncounter + "/skip", roomStaff, Map.of("reason", "Patient request"))
+                .andExpect(status().isConflict());
+        post(ROOM_CARE + thirdEncounter + "/departure", replacement.actor(), Map.of(
+                "reason", "Patient request",
+                "clinicalNote", "Vital signs recorded. Patient left before assessment."
+        ))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("skipped"))
+                .andExpect(jsonPath("$.data.status").value("left_during_care"))
                 .andExpect(jsonPath("$.data.ticket.status").value("cancelled"));
         post(ROOM_CARE + thirdEncounter + "/skip", roomStaff, Map.of("reason", "Patient request"))
                 .andExpect(status().isConflict());
@@ -241,7 +246,7 @@ class ManagedRoomCareIntegrationTest extends ManagedOutpatientApiFixture {
                 SELECT count(*) FROM vital_signs WHERE encounter_id = ?
                 """, Integer.class, thirdEncounter)).isEqualTo(1);
 
-        verifyPaymentAndLastRoom(visitId, thirdEncounter, roomStaff.id());
+        verifyPaymentAndLastRoom(visitId, thirdEncounter, replacement.actor().id());
         get(INTAKE + "/visits/" + visitId + "/progress", replacement.actor())
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.rooms.length()").value(3))
                 .andExpect(jsonPath("$.data.rooms[0].clinicalConclusion").doesNotExist());
