@@ -228,6 +228,8 @@ public class UserSecurityConfig {
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/hospital/outpatient/scheduling/**")
                 .hasAnyRole("STAFF", "DOCTOR", "ADMIN")
                 .requestMatchers("/api/v1/hospital/outpatient/scheduling/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/hospital/outpatient/pharmacy/catalog/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/hospital/outpatient/pharmacy/visits/**").hasRole("STAFF")
                 .requestMatchers("/api/v1/hospital/outpatient/**").hasRole("STAFF")
                 .requestMatchers("/api/v1/hospital/**").hasAnyRole("USER", "ADMIN")
                 .anyRequest().authenticated());

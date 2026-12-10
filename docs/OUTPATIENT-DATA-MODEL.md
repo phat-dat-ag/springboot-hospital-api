@@ -5,7 +5,7 @@ The Hospital PostgreSQL database owns visits, rooms, financial records, and clin
 | Baseline coverage | Repository evidence |
 | --- | --- |
 | Active HTTP and persistence | Patients, compatibility encounters, managed intake, room care, ancillary services, medication lookup, room prescriptions, and clinical visit finalization and history. |
-| SQL foundation with limited or no HTTP workflow | Allergies, patient medical history, some clinical revisions and follow-up plans, inventory and pharmacy sales, money settlement, and attachment metadata. |
+| SQL foundation with limited or no HTTP workflow | Allergies, patient medical history, some clinical revisions and follow-up plans, and attachment metadata. |
 | Similar routes with different responsibilities | Reception queue, assigned queue, encounter details, and patient visit history have distinct audiences, filters, and response fields. The two technical proxies have diagnostic contracts. Existing routes are retained. |
 | Historical documentation | Earlier roadmaps describe a technical authentication echo already absent from the checked-out controllers. They also describe planned clinic and billing workflows. Use the current API index and this model for implementation and compatibility. |
 
@@ -163,9 +163,24 @@ Use `ancillary_authorization_orders` for approved patient-pay amounts and
 coverage references. Match performed work via `ancillary_orders` and its
 source-linked `outpatient_charges`. Use `outpatient_money_movements` and its
 active view for the original examination payment, deposits, and top-ups.
-Phase 4 writes no charge, movement, settlement, or refund. Phase 6 can use
-current signed prescription headers and their `prescription_items.id` and
-`quantity` with the existing pharmacy sale constraints.
+The [cashier settlement API](API15-CASHIER-SETTLEMENT.md) posts the visit's
+balancing movement and preserves the reviewed allocation and charge totals.
+
+## Pharmacy purchase and inventory
+
+V28 adds pharmacy assignments, product prices and stock units, lot balances,
+and an append-only receipt and dispensing ledger. The checkout still uses
+`pharmacy_sales` and `pharmacy_sale_items`. V15 supplies one sale per
+prescription and validates the paid amount against the complete signed item
+list. V28 reviewed sales also require matching stock deductions for every
+line and completion in the creating transaction. Historical sales retain
+their existing payment and line values.
+
+Purchase locks the visit, prescription, and relevant product rows in that
+order. Product locks are sorted by medication UUID. Stock receipt and price
+changes use the same product rows. The movement trigger checks eligible lot
+expiry and stock again when writing each deduction. See the
+[pharmacy API](API16-PHARMACY-PURCHASE.md) for setup and example requests.
 
 ## Backend handoff
 

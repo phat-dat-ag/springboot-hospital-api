@@ -21,6 +21,7 @@ public final class HospitalOpenApiDocumentation {
         RoomCareOpenApi.document(documentation);
         AncillaryOpenApi.document(documentation);
         OutpatientClinicalOpenApi.document(documentation);
+        PharmacyOpenApi.document(documentation);
         TechnicalOpenApi.document(documentation);
     }
 }

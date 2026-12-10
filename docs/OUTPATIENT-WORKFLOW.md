@@ -43,6 +43,9 @@ and [development guide](DEVELOPMENT.md).
    rooms were skipped before care, the cashier closes the visit
    administratively and settles the refund. See the
    [settlement guide](API15-CASHIER-SETTLEMENT.md).
+10. The patient can purchase any current signed prescriptions independently.
+    Assigned pharmacy staff review and dispense each chosen prescription
+    in full. See the [pharmacy guide](API16-PHARMACY-PURCHASE.md).
 
 The [Phase 1 API guide](API10-MANAGED-OUTPATIENT-INTAKE.md) has exact routes,
 roles, statuses, errors and a synthetic request sequence.

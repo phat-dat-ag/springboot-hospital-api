@@ -50,7 +50,9 @@ class ClinicalSchemaMigrationTest {
             "outpatient_departments", "outpatient_doctor_departments",
             "outpatient_shifts", "outpatient_doctor_schedules",
             "outpatient_room_awaited_orders", "clinical_conclusion_templates",
-            "ancillary_tariffs", "outpatient_administrative_closures"
+            "ancillary_tariffs", "outpatient_administrative_closures",
+            "pharmacy_staff_assignments", "pharmacy_products", "pharmacy_stock_lots",
+            "pharmacy_stock_movements"
     );
 
     private static Flyway flyway;
@@ -119,8 +121,30 @@ class ClinicalSchemaMigrationTest {
             seedHistoricallySettledVisit(statement);
         }
 
+        assertThat(configuration.target("27").load().migrate().migrationsExecuted).isEqualTo(2);
+
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    INSERT INTO pharmacy_sales(prescription_id, encounter_id, visit_id,
+                        actor_user_id, request_key)
+                    SELECT p.id, p.encounter_id, e.visit_id, p.signed_by_user_id, 'phase6-upgrade-sale'
+                    FROM prescriptions p JOIN medical_encounters e ON e.id = p.encounter_id
+                    WHERE p.prescription_number = 'PHASE6-UPGRADE-RX';
+                    
+                    INSERT INTO pharmacy_sale_items(sale_id, prescription_id, prescription_item_id,
+                        quantity, unit_price_vnd)
+                    SELECT sale.id, sale.prescription_id, i.id, i.quantity, 2000
+                    FROM pharmacy_sales sale JOIN prescription_items i USING (prescription_id)
+                    WHERE sale.request_key = 'phase6-upgrade-sale';
+                    
+                    UPDATE pharmacy_sales SET paid_vnd = 6000, completed_at = clock_timestamp(),
+                        payment_reference = 'Synthetic existing receipt'
+                    WHERE request_key = 'phase6-upgrade-sale';
+                    """);
+        }
+
         flyway = configuration.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
     }
 
     private static void seedHistoricallySettledVisit(Statement statement) throws SQLException {
@@ -135,6 +159,9 @@ class ClinicalSchemaMigrationTest {
                     visit uuid;
                     encounter uuid;
                     payment uuid;
+                    category uuid;
+                    medication uuid;
+                    prescription uuid;
                 BEGIN
                     SELECT id, patient_id, doctor_id INTO encounter, patient, doctor
                     FROM medical_encounters WHERE encounter_number = 'UPGRADE-001';
@@ -157,7 +184,24 @@ class ClinicalSchemaMigrationTest {
                     VALUES (visit, 'examination_payment', 44000, actor, 'phase5-upgrade-exam')
                         RETURNING id INTO payment;
                     INSERT INTO outpatient_examination_payment_items VALUES (encounter, visit, payment);
-                    UPDATE medical_encounters SET status = 'completed', started_at = now(),
+                    UPDATE medical_encounters SET status = 'in_progress', started_at = now()
+                    WHERE id = encounter;
+                    INSERT INTO medication_categories(code, name) VALUES ('UPGRADE-RX6', 'Synthetic')
+                        RETURNING id INTO category;
+                    INSERT INTO medications(category_id, code, generic_name, dosage_form, strength)
+                    VALUES (category, 'UPGRADE-RX6', 'Synthetic', 'Tablet', 'Synthetic')
+                        RETURNING id INTO medication;
+                    INSERT INTO prescriptions(prescription_number, encounter_id,
+                        prescribing_doctor_id, creation_digest)
+                    VALUES ('PHASE6-UPGRADE-RX', encounter, doctor, repeat('6', 64))
+                        RETURNING id INTO prescription;
+                    INSERT INTO prescription_items(prescription_id, medication_id, item_number, dosage,
+                        administration_route, frequency, quantity, quantity_unit, medication_snapshot)
+                    VALUES (prescription, medication, 1, 'Synthetic', 'Synthetic', 'Synthetic', 3,
+                        'tablet', jsonb_build_object('id', medication, 'genericName', 'Synthetic'));
+                    UPDATE prescriptions SET status = 'signed', signed_at = clock_timestamp(),
+                        signed_by_user_id = actor WHERE id = prescription;
+                    UPDATE medical_encounters SET status = 'completed',
                         ended_at = now(), clinical_conclusion = 'Stored room conclusion',
                         resolved_at = now(), resolved_by_user_id = actor WHERE id = encounter;
                     INSERT INTO outpatient_finalizations(visit_id, closing_encounter_id,
@@ -172,6 +216,25 @@ class ClinicalSchemaMigrationTest {
                         previously_paid_vnd, cashier_user_id) VALUES (visit, 44000, 0, 44000, actor);
                 END $$;
                 """);
+    }
+
+    @Test
+    void preservesTheExistingVersionTwentySevenPharmacyReceipt() throws SQLException {
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            assertThat(strings(statement, """
+                    SELECT sale.payment_reference FROM pharmacy_sales sale
+                    JOIN pharmacy_sale_items line ON line.sale_id = sale.id
+                    JOIN outpatient_settlements settlement ON settlement.visit_id = sale.visit_id
+                    JOIN prescriptions p ON p.id = sale.prescription_id
+                    WHERE sale.request_key = 'phase6-upgrade-sale' AND sale.completed_at IS NOT NULL
+                      AND sale.paid_vnd = 6000 AND sale.review_token IS NULL
+                      AND line.unit_price_vnd = 2000 AND line.quantity = 3
+                      AND p.status = 'signed'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM pharmacy_stock_movements movement WHERE movement.sale_id = sale.id
+                      )
+                    """)).containsExactly("Synthetic existing receipt");
+        }
     }
 
     @Test
@@ -247,7 +310,7 @@ class ClinicalSchemaMigrationTest {
                     "lab_test_categories", "medication_categories",
                     "examination_rates", "outpatient_cashier_assignments",
                     "outpatient_departments", "outpatient_shifts",
-                    "clinical_conclusion_templates"
+                    "clinical_conclusion_templates", "pharmacy_staff_assignments"
             ));
             assertThat(foreignKeyOwners).isEqualTo(expectedOwners);
 
