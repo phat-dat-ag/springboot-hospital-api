@@ -329,11 +329,27 @@ public class RoomCareStore {
                 .list();
     }
 
-    public List<UUID> unresolvedRequiredForVisit(UUID visit) {
+    public List<PendingAncillaryOrder> unresolvedForVisit(UUID visit) {
         return jdbcClient.sql("""
-                        SELECT o.id FROM ancillary_orders o WHERE o.visit_id = :visit AND o.is_required
+                        SELECT o.id, CASE
+                            WHEN EXISTS (SELECT 1 FROM ancillary_result_drafts d WHERE d.order_id = o.id)
+                                THEN 'verify_result'
+                            WHEN EXISTS (SELECT 1 FROM ancillary_performances p WHERE p.order_id = o.id)
+                                OR o.status = 'completed' THEN 'record_or_verify_result'
+                            ELSE 'perform_or_cancel'
+                        END AS action
+                        FROM ancillary_orders o WHERE o.visit_id = :visit
                         """ + UNRESOLVED_WORK)
-                .param("visit", visit).query(UUID.class).list();
+                .param("visit", visit)
+                .query(PendingAncillaryOrder.class)
+                .list();
+    }
+
+    public record PendingAncillaryOrder(
+            UUID id,
+
+            String action
+    ) {
     }
 
     public Optional<RoomProgress> findPaidRoomProgress(UUID encounter, boolean lock) {

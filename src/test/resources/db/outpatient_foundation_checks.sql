@@ -147,12 +147,14 @@ BEGIN
              finalized_by_user_id, finalized_by_doctor_id, request_id, review_token,
              conclusion, evidence) VALUES (%L, %L, %L, %L, %L, gen_random_uuid(),
              repeat(''a'', 64), ''Synthetic overall conclusion'', ''{}''::jsonb)',
-        visit, encounters[5], encounters[5], actor, doctor), '23514');
+        visit, encounters[4], encounters[4], actor, doctor), '23514');
     UPDATE ancillary_orders SET status = 'completed', resolved_at = now() WHERE id = order_id;
     INSERT INTO outpatient_finalizations(visit_id, closing_encounter_id, conclusion_encounter_id,
         finalized_by_user_id, finalized_by_doctor_id, request_id, review_token, conclusion, evidence)
-    VALUES (visit, encounters[5], encounters[5], actor, doctor, gen_random_uuid(), repeat('a', 64),
-        'Synthetic overall conclusion', '{}'::jsonb);
+    SELECT visit, id, id, actor, doctor, gen_random_uuid(), repeat('a', 64),
+        'Synthetic overall conclusion', '{}'::jsonb
+    FROM medical_encounters e WHERE e.visit_id = visit AND e.status = 'completed'
+    ORDER BY resolution_revision DESC LIMIT 1;
 
     INSERT INTO outpatient_charges(visit_id, examination_encounter_id, patient_pay_vnd,
         bhyt_covered_vnd, actor_user_id, request_key)

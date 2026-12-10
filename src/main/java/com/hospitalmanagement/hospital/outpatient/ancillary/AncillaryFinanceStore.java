@@ -3,6 +3,7 @@ package com.hospitalmanagement.hospital.outpatient.ancillary;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.ApprovedOrder;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Authorization;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Balance;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Deposit;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryOrderStore.OrderState;
 
 import lombok.RequiredArgsConstructor;
@@ -62,9 +63,13 @@ class AncillaryFinanceStore {
                             JOIN ancillary_orders o ON o.id = c.order_id
                             LEFT JOIN ancillary_performances work ON work.order_id = o.id
                             WHERE c.visit_id = :visit AND o.status <> 'cancelled'
+                        ), estimates AS (
+                            SELECT coalesce(sum(estimated_patient_pay_vnd), 0) AS known,
+                                   count(*) FILTER (WHERE estimated_patient_pay_vnd IS NULL) AS unknown
+                            FROM ancillary_orders WHERE visit_id = :visit AND status <> 'cancelled'
                         )
                         SELECT *, deposit + top_up - committed - performed AS available
-                        FROM money CROSS JOIN costs
+                        FROM money CROSS JOIN costs CROSS JOIN estimates
                         """)
                 .param("visit", visit)
                 .query((row, index) -> new Balance(
@@ -73,7 +78,9 @@ class AncillaryFinanceStore {
                         row.getBigDecimal("top_up"),
                         row.getBigDecimal("committed"),
                         row.getBigDecimal("performed"),
-                        row.getLong("unpriced") == 0 ? row.getBigDecimal("available") : null
+                        row.getLong("unpriced") == 0 ? row.getBigDecimal("available") : null,
+                        row.getBigDecimal("known"),
+                        row.getLong("unknown")
                 ))
                 .single();
     }
@@ -81,6 +88,7 @@ class AncillaryFinanceStore {
     public Optional<ApprovalRecord> findApproval(UUID actor, String key) {
         return jdbc.sql("""
                         SELECT a.id, a.visit_id, a.decision, a.authorized_at, a.request_digest,
+                               a.cashier_explanation, a.defer_to_settlement,
                                m.id AS payment_id, m.amount_vnd
                         FROM ancillary_authorizations a
                         LEFT JOIN outpatient_money_movements m ON m.id = a.funding_movement_id
@@ -97,7 +105,9 @@ class AncillaryFinanceStore {
                                 row.getObject("payment_id", UUID.class),
                                 row.getObject("amount_vnd", Long.class),
                                 AncillaryOrderStore.instant(row, "authorized_at"),
-                                List.of()
+                                List.of(),
+                                row.getString("cashier_explanation"),
+                                row.getBoolean("defer_to_settlement")
                         ),
                         row.getString("request_digest")
                 ))
@@ -126,24 +136,61 @@ class AncillaryFinanceStore {
                 header.paymentId(),
                 header.receivedVnd(),
                 header.authorizedAt(),
-                orders
+                orders,
+                header.cashierExplanation(),
+                header.deferToSettlement()
         );
     }
 
-    public UUID postMoney(UUID actor, UUID visit, UUID approval, String kind, long amount) {
+    public UUID postMoney(
+            UUID actor,
+            UUID visit,
+            String key,
+            String kind,
+            long amount,
+            String reason,
+            String digest
+    ) {
         return jdbc.sql("""
                         INSERT INTO outpatient_money_movements(
-                            visit_id, kind, amount_vnd, actor_user_id, request_key
-                        ) VALUES (:visit, :kind, :amount, :actor, :key)
+                            visit_id, kind, amount_vnd, actor_user_id, request_key,
+                            reason, ancillary_deposit_digest
+                        ) VALUES (:visit, :kind, :amount, :actor, :key, :reason, :digest)
                         RETURNING id
                         """)
                 .param("visit", visit)
                 .param("kind", kind)
                 .param("amount", amount)
                 .param("actor", actor)
-                .param("key", "ancillary-" + approval)
+                .param("key", key)
+                .param("reason", reason)
+                .param("digest", digest)
                 .query(UUID.class)
                 .single();
+    }
+
+    public Optional<DepositRecord> findDeposit(UUID actor, String key) {
+        return jdbc.sql("""
+                        SELECT id, visit_id, amount_vnd, kind, reason, posted_at,
+                               ancillary_deposit_digest
+                        FROM outpatient_money_movements
+                        WHERE actor_user_id = :actor AND request_key = :key
+                        """)
+                .param("actor", actor)
+                .param("key", key)
+                .query((row, index) -> new DepositRecord(
+                        new Deposit(
+                                row.getObject("id", UUID.class),
+                                row.getObject("visit_id", UUID.class),
+                                actor,
+                                row.getLong("amount_vnd"),
+                                row.getString("kind"),
+                                row.getString("reason"),
+                                AncillaryOrderStore.instant(row, "posted_at")
+                        ),
+                        row.getString("ancillary_deposit_digest")
+                ))
+                .optional();
     }
 
     public void approve(
@@ -154,14 +201,18 @@ class AncillaryFinanceStore {
             String digest,
             String decision,
             long assessed,
-            UUID payment
+            UUID payment,
+            String explanation,
+            boolean deferred
     ) {
         jdbc.sql("""
                         INSERT INTO ancillary_authorizations (
                             id, visit_id, cashier_user_id, request_key, request_digest,
-                            decision, assessed_deposit_vnd, funding_movement_id
+                            decision, assessed_deposit_vnd, funding_movement_id,
+                            cashier_explanation, defer_to_settlement
                         ) VALUES (
-                            :id, :visit, :actor, :key, :digest, :decision, :assessed, :payment
+                            :id, :visit, :actor, :key, :digest, :decision, :assessed, :payment,
+                            :explanation, :deferred
                         )
                         """)
                 .param("id", id)
@@ -172,6 +223,8 @@ class AncillaryFinanceStore {
                 .param("decision", decision)
                 .param("assessed", assessed)
                 .param("payment", payment)
+                .param("explanation", explanation)
+                .param("deferred", deferred)
                 .update();
     }
 
@@ -219,17 +272,24 @@ class AncillaryFinanceStore {
     }
 
     record PaidVisit(
-        UUID id,
-        String category,
-        long revision,
-        UUID patientId,
-        boolean finalized
+            UUID id,
+            String category,
+            long revision,
+            UUID patientId,
+            boolean finalized
     ) {
     }
 
     record ApprovalRecord(
-        Authorization authorization,
-        String digest
+            Authorization authorization,
+            String digest
+    ) {
+    }
+
+    public record DepositRecord(
+            Deposit deposit,
+
+            String digest
     ) {
     }
 }

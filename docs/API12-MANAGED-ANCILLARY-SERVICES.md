@@ -12,6 +12,7 @@ envelope and `Cache-Control: no-store`.
 | `POST /room-encounters/{encounterId}/ancillary-orders/{orderId}/cancel` | Currently assigned eligible DOCTOR. Cancels ordered or started work before performance. |
 | `GET /visits/{visitId}/ancillary-finance` | STAFF with an active cashier assignment. Returns the visit revision, balances and financial order list. |
 | `POST /visits/{visitId}/ancillary-authorizations` | Assigned STAFF cashier. Commits approval and any money received. Returns 201 or 200 replay. |
+| `POST /visits/{visitId}/ancillary-deposits` | Assigned STAFF cashier. Records an agreed deposit for anticipated work, without assigning it to an order. Returns 201 or 200 replay. |
 | `GET /ancillary/services/{serviceId}/worklist` | STAFF with an active grant for the selected service. Lists ordered and in-progress work. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/start` | STAFF granted the service. Claims a specific approved order. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/performance` | The same currently granted performer. Posts the performed service and its charge. |
@@ -43,30 +44,47 @@ Create an order with an `Idempotency-Key` and this body:
 ```
 
 `serviceId`, nonblank `clinicalRequest` (at most 2,000 characters), and the
-boolean `required` are required. The server snapshots the configured tariff
-and an optional BHYT patient-pay estimate. The physician decides whether the
-result is required for completion. The
-visit's payment category applies to every order. Use a new key for an
+boolean `required` are required. The server snapshots the applicable tariff
+using the clinic date at ordering. For service visits, the proposed share is
+the full price. For a configured BHYT tariff, the covered amount is
+`floor(priceVnd × bhytCoverageBasisPoints / 10000)` and the proposal is the
+price minus that amount. The order retains its tariff, date and proposal.
+Reference data operators configure dated prices and the optional coverage
+basis and reference in `ancillary_tariffs`. The periods cannot overlap for
+one service. An open period can be closed while preserving applied dates.
+Existing catalog prices remain available for services without dated tariffs.
+The physician decides whether a result is required for room completion.
+Visit signing requires resolution of every order. Use a new key for an
 intentional repeat. Reuse the original key with the same room, service,
 required flag, and clinical request to recover the committed order.
 
 The cashier view shows the examination payment, deposits, top-ups, approved
 commitments awaiting performance, and performed patient-pay amounts. The latter
 two are disjoint. Available funds equal deposits plus top-ups minus both
-amounts. Cancelled unperformed orders release their commitments and retain
+amounts. `knownProposedPatientPayVnd` totals proposals for noncancelled orders
+with known shares. `unknownProposedOrderCount` counts the remaining proposals.
+These fields show assessed costs separately from money actually collected.
+Cancelled unperformed orders release their commitments and retain
 their approval history. Pending orders and their estimates remain visible for
 review.
 
 Send an `Idempotency-Key` and the revision from the cashier view:
 
 ```json
-{"expectedRevision":17,"orderIds":["<order-uuid>"],"receivedVnd":120000}
+{
+  "expectedRevision": 17,
+  "orderIds": ["<order-uuid>"],
+  "receivedVnd": 1700000,
+  "cashierExplanation": "Synthetic patient agreed to the larger advance."
+}
 ```
 
 The cashier selects up to 50 distinct orders. For service pricing, use the
-snapshotted tariff and omit `coverage`. For BHYT, provide confirmed coverage
-for each selected order. The confirmed patient amount can be zero and must
-not exceed the snapshotted tariff:
+snapshotted tariff and omit `coverage`. For a configured BHYT tariff, Hospital
+uses the recorded proposal and basis at approval. Omit `coverage` unless
+echoing those exact recorded values. When a dated coverage basis is absent,
+send a confirmed amount and reference as in the existing cashier workflow.
+The confirmed amount can be zero and must be within the recorded tariff.
 
 ```json
 {
@@ -81,14 +99,17 @@ not exceed the snapshotted tariff:
 
 The nonblank `reference` is limited to 128 characters and identifies the
 authorized coverage evidence. Keep identifying
-patient information out of the reference. Estimates are informational. A
-missing BHYT confirmation blocks approval, even if an estimate is zero.
+patient information out of the reference. A legacy estimate alone is
+informational and approval still requires its confirmed basis.
 The recorded split allocates the tariff between confirmed patient payment and
 the BHYT-covered remainder. Hospital makes no insurer call.
 
-The first collection is `ancillary_deposit`. A later shortfall uses
-`ancillary_top_up`. When collection is needed, send the cash actually received,
-at least the shortfall. An approved surplus remains available. When funds
+The first collection is `ancillary_deposit` and subsequent receipts are
+`ancillary_top_up`. Send the cash actually received, separate from the
+proposed share. An agreement to collect more than the shortfall requires a
+nonblank `cashierExplanation` of at most 500 characters. To defer an
+authorized shortfall to final settlement, set `deferToSettlement: true`
+and record the agreement in `cashierExplanation`. When funds
 already cover the orders, send zero for `existing_balance`. When every
 selected BHYT amount is confirmed as zero, send zero for `no_patient_due`.
 Both zero-receipt paths create an authorization and per-order coverage.
@@ -102,6 +123,21 @@ orders, amounts, and references before collecting again. A committed replay
 returns the original authorization and funding movement. A changed request
 under the same key conflicts. The revision prevents parallel decisions from
 spending the same deposit.
+
+For an agreed additional advance, send this body to
+`POST /visits/{visitId}/ancillary-deposits` with the current review revision.
+Reusing the full command under the same cashier identity replays the receipt.
+Money from the advance stays available for later work or a
+[settlement refund](API15-CASHIER-SETTLEMENT.md).
+
+```json
+{
+  "requestId": "40000000-0000-4000-8000-000000000011",
+  "expectedRevision": 18,
+  "receivedVnd": 1000000,
+  "reason": "Synthetic patient agreed to an advance for possible further work."
+}
+```
 
 ## Performance and result lifecycle
 
@@ -188,7 +224,7 @@ steps for X-ray, using its service ID and new keys. Finance now shows VND
 the X-ray authorization. Enter the text draft above. After verification and
 chart completion, complete that room. This ends the current managed room
 workflow. Continue with [visit finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#visit-finalization-and-history).
-Settlement remains a later phase.
+The cashier can settle any remaining amount after the overall conclusion is signed.
 
 On a separate paid `BHYT` visit, start a room, order the service, read a fresh
 cashier revision, and use the confirmed-zero `coverage` example above with a

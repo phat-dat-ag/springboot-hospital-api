@@ -89,7 +89,8 @@ class AncillaryWorkflowIntegrationTest extends ManagedOutpatientApiFixture {
         get(financePath(visit), operator).andExpect(status().isForbidden());
         get(financePath(visit), cashier).andExpect(jsonPath("$.data.balance.examinationFeesVnd")
                 .value(100_000));
-        var firstDecision = decision(visit, cashier, first, 120_000);
+        var firstDecision = new HashMap<>(decision(visit, cashier, first, 120_000));
+        firstDecision.put("cashierExplanation", "Synthetic patient agreed to a larger deposit.");
         approve(visit, outsider, "deposit", firstDecision).andExpect(status().isForbidden());
         JsonNode funded = data(approve(visit, cashier, "deposit", firstDecision)
                 .andExpect(status().isCreated()));

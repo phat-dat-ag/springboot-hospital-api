@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,6 +29,7 @@ class AncillaryWorkService {
     private final AncillaryOrderStore ancillaryOrderStore;
     private final AncillaryFinanceStore ancillaryFinanceStore;
     private final OutpatientRequestLocks outpatientRequestLocks;
+    private final Clock clinicClock;
 
     public List<CatalogService> catalog(
             UUID after,
@@ -34,7 +37,11 @@ class AncillaryWorkService {
             JwtAuthenticationToken authentication
     ) {
         ancillaryAccess.doctor(EncounterAccess.actorId(authentication), authentication);
-        return ancillaryOrderStore.catalog(after, size);
+        return ancillaryOrderStore.catalog(
+                after,
+                size,
+                LocalDate.now(clinicClock)
+        );
     }
 
     @Transactional
@@ -77,7 +84,9 @@ class AncillaryWorkService {
             throw new BusinessException(ErrorCode.CLINICAL_ENCOUNTER_NOT_IN_PROGRESS);
         }
 
-        var service = ancillaryOrderStore.findService(request.serviceId())
+        LocalDate pricedOn = LocalDate.now(clinicClock);
+
+        var service = ancillaryOrderStore.findService(request.serviceId(), pricedOn)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ANCILLARY_SERVICE_UNAVAILABLE));
         var paid = ancillaryFinanceStore.paidVisit(visit).orElseThrow();
 
@@ -89,7 +98,18 @@ class AncillaryWorkService {
 
         var command = new CreateOrder(request.serviceId(), clinical, request.required());
 
-        UUID id = ancillaryOrderStore.create(visit, encounter, doctor, actor, key, command, service, estimate);
+        UUID id = ancillaryOrderStore.create(
+                visit,
+                encounter,
+                doctor,
+                actor,
+                key,
+                command,
+                service,
+                estimate,
+                pricedOn
+        );
+
         OrderState created = ancillaryAccess.requireOrder(id);
         event(created, actor, "create", "ancillary_order_created", null);
 

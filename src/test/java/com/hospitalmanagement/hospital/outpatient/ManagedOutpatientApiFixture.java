@@ -64,10 +64,14 @@ abstract class ManagedOutpatientApiFixture {
                     INSERT INTO examination_rates(
                         payment_category, effective_dates, unit_price_vnd, recorded_by_user_id
                     )
-                    VALUES (?, daterange(?, NULL, '[)'), 50000, gen_random_uuid())
+                    VALUES (?, daterange(?, NULL, '[)'), ?, gen_random_uuid())
                     ON CONFLICT DO NOTHING
-                    """, category, LocalDate.now(clinicClock));
+                    """, category, LocalDate.now(clinicClock), examinationRateVnd());
         }
+    }
+
+    protected long examinationRateVnd() {
+        return 50_000;
     }
 
     protected JsonNode pay(

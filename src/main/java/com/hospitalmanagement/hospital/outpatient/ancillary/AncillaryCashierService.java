@@ -5,14 +5,18 @@ import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.CashierAssignmentRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
+import com.hospitalmanagement.hospital.outpatient.OutpatientEvidenceDigest;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Approve;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.ApprovedOrder;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Authorization;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Balance;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CashierView;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Coverage;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Deposit;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.DepositRequest;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryFinanceStore.PaidVisit;
 
 import lombok.RequiredArgsConstructor;
@@ -20,11 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,6 +57,7 @@ class AncillaryCashierService {
     @Transactional
     public OutpatientWriteResult<Authorization> approve(UUID visit, UUID actor, String key, Approve request) {
         requireCashier(actor);
+        String explanation = cleanExplanation(request.cashierExplanation());
         outpatientRequestLocks.lockRequest("ancillary-approval", actor + ":" + key);
         outpatientVisitRepository.lockVisit(visit, true);
         PaidVisit paid = paidVisit(visit);
@@ -70,7 +71,7 @@ class AncillaryCashierService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
 
-        String digest = digest(visit, request, ids, coverage);
+        String digest = digest(visit, request, ids, coverage, explanation);
         var saved = ancillaryFinanceStore.findApproval(actor, key);
 
         if (saved.isPresent()) {
@@ -93,12 +94,62 @@ class AncillaryCashierService {
             approved.add(confirmOrder(paid, id, coverage.get(id)));
         }
 
-        UUID approval = postDecision(paid, actor, key, digest, request.receivedVnd(), approved);
+        UUID approval = postDecision(paid, actor, key, digest, request, explanation, approved);
         outpatientAuditRepository.recordCreation(actor, paid.patientId(), "ancillary_authorizations", approval,
                 "ancillary_cashier_authorized");
 
         var posted = ancillaryFinanceStore.findApproval(actor, key).orElseThrow();
         return new OutpatientWriteResult<>(ancillaryFinanceStore.withOrders(posted.authorization()), false);
+    }
+
+    @Transactional
+    public OutpatientWriteResult<Deposit> deposit(
+            UUID visit,
+            UUID actor,
+            DepositRequest request
+    ) {
+        requireCashier(actor);
+
+        String reason = cleanExplanation(request.reason());
+        String key = "predeposit-" + request.requestId();
+        String digest = OutpatientEvidenceDigest.sha256(
+                visit + ":" + request.expectedRevision() + ":"
+                        + request.receivedVnd() + ":" + reason
+        );
+
+        outpatientRequestLocks.lockRequest("ancillary-deposit", actor + ":" + key);
+        outpatientVisitRepository.lockVisit(visit, true);
+
+        PaidVisit paid = paidVisit(visit);
+
+        var saved = ancillaryFinanceStore.findDeposit(actor, key);
+
+        if (saved.isPresent()) {
+            if (!digest.equals(saved.get().digest())) {
+                throw new BusinessException(ErrorCode.OUTPATIENT_REQUEST_CONFLICT);
+            }
+
+            return new OutpatientWriteResult<>(saved.get().deposit(), true);
+        }
+
+        if (paid.finalized() || paid.revision() != request.expectedRevision()) {
+            throw new BusinessException(ErrorCode.ANCILLARY_STALE_DECISION);
+        }
+
+        String kind = depositKind(ancillaryFinanceStore.balance(visit));
+
+        UUID payment = ancillaryFinanceStore.postMoney(
+                actor, visit, key, kind, request.receivedVnd(), reason, digest
+        );
+
+        outpatientAuditRepository.recordCreation(
+                actor, paid.patientId(), "outpatient_money_movements", payment, kind
+        );
+
+        return new OutpatientWriteResult<>(
+                ancillaryFinanceStore.findDeposit(actor, key).orElseThrow().deposit(),
+                false
+        );
     }
 
     private ApprovedOrder confirmOrder(PaidVisit paid, UUID id, Coverage basis) {
@@ -118,6 +169,20 @@ class AncillaryCashierService {
             return new ApprovedOrder(id, order.priceVnd(), null);
         }
 
+        if (order.service().bhytCoverageBasisPoints() != null) {
+            long proposed = order.estimatedPatientPayVnd();
+
+            String reference = order.service().tariffCoverageReference();
+
+            if (basis != null && (basis.patientPayVnd() != proposed
+                    || !reference.equals(basis.reference().strip()))
+            ) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST);
+            }
+
+            return new ApprovedOrder(id, proposed, reference);
+        }
+
         if (basis == null) {
             throw new BusinessException(ErrorCode.ANCILLARY_PATIENT_PAY_UNKNOWN);
         }
@@ -134,7 +199,8 @@ class AncillaryCashierService {
             UUID actor,
             String key,
             String digest,
-            long received,
+            Approve request,
+            String explanation,
             List<ApprovedOrder> ordersToCover
     ) {
         BigDecimal assessed = ordersToCover.stream()
@@ -145,10 +211,18 @@ class AncillaryCashierService {
             throw new BusinessException(ErrorCode.ANCILLARY_PATIENT_PAY_UNKNOWN);
         }
 
-        BigDecimal need = assessed.subtract(balance.availableVnd()).max(BigDecimal.ZERO);
-        if ((need.signum() == 0 && received != 0)
-                || need.compareTo(BigDecimal.valueOf(received)) > 0
+        BigDecimal need = assessed.signum() == 0
+                ? BigDecimal.ZERO
+                : assessed.subtract(balance.availableVnd()).max(BigDecimal.ZERO);
+
+        long received = request.receivedVnd();
+        int comparison = BigDecimal.valueOf(received).compareTo(need);
+        boolean deferred = Boolean.TRUE.equals(request.deferToSettlement());
+
+        if ((comparison < 0) != deferred
+                || (comparison != 0 && explanation == null)
                 || (assessed.signum() == 0 && received != 0)
+                || (assessed.signum() == 0 && deferred)
                 || assessed.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
         ) {
             throw new BusinessException(ErrorCode.ANCILLARY_DEPOSIT_AMOUNT);
@@ -157,11 +231,24 @@ class AncillaryCashierService {
         UUID approval = UUID.randomUUID();
         UUID payment = null;
         if (received > 0) {
-            String kind = balance.depositsVnd().add(balance.topUpsVnd()).signum() == 0
-                    ? "ancillary_deposit"
-                    : "ancillary_top_up";
-            payment = ancillaryFinanceStore.postMoney(actor, paid.id(), approval, kind, received);
-            outpatientAuditRepository.recordCreation(actor, paid.patientId(), "outpatient_money_movements", payment, kind);
+            String kind = depositKind(balance);
+            payment = ancillaryFinanceStore.postMoney(
+                    actor,
+                    paid.id(),
+                    "ancillary-" + approval,
+                    kind,
+                    received,
+                    explanation,
+                    null
+            );
+
+            outpatientAuditRepository.recordCreation(
+                    actor,
+                    paid.patientId(),
+                    "outpatient_money_movements",
+                    payment,
+                    kind
+            );
         }
 
         String decision = assessed.signum() == 0
@@ -170,7 +257,7 @@ class AncillaryCashierService {
         ApiTrafficLogging.businessDecision("AncillaryCashierService.approve", decision);
         ancillaryFinanceStore.approve(
                 approval, paid.id(), actor, key, digest, decision, assessed.longValueExact(),
-                payment
+                payment, explanation, deferred
         );
 
         for (ApprovedOrder order : ordersToCover) {
@@ -178,6 +265,24 @@ class AncillaryCashierService {
         }
 
         return approval;
+    }
+
+    private String depositKind(Balance balance) {
+        return balance.depositsVnd().add(balance.topUpsVnd()).signum() == 0
+                ? "ancillary_deposit"
+                : "ancillary_top_up";
+    }
+
+    private String cleanExplanation(String explanation) {
+        if (explanation == null) {
+            return null;
+        }
+
+        if (explanation.indexOf(0) >= 0 || explanation.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        return explanation.strip();
     }
 
     private PaidVisit paidVisit(UUID visit) {
@@ -195,7 +300,8 @@ class AncillaryCashierService {
             UUID visit,
             Approve request,
             List<UUID> ids,
-            Map<UUID, Coverage> coverage
+            Map<UUID, Coverage> coverage,
+            String explanation
     ) {
         StringBuilder value = new StringBuilder(visit.toString())
                 .append('|').append(request.expectedRevision())
@@ -211,11 +317,11 @@ class AncillaryCashierService {
             }
         }
 
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("SHA-256 is unavailable", failure);
+        boolean deferred = Boolean.TRUE.equals(request.deferToSettlement());
+        if (explanation != null || deferred) {
+            value.append('|').append(deferred).append(':').append(explanation);
         }
+
+        return OutpatientEvidenceDigest.sha256(value.toString());
     }
 }

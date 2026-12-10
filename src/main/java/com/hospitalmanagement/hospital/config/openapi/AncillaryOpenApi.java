@@ -18,10 +18,21 @@ final class AncillaryOpenApi {
         api.describe(
                 GET,
                 OUTPATIENT + "/ancillary/catalog",
-                "List active priced ancillary services as an eligible physician",
+                "List active ancillary services at their effective clinic-date tariff",
                 response(200, "OK"),
                 BAD_REQUEST,
                 DOCTOR_LOOKUP_LIMIT
+        );
+
+        api.describe(
+                POST,
+                OUTPATIENT + "/visits/{visitId}/ancillary-deposits",
+                "Record an agreed ancillary deposit or top-up without allocating it to orders",
+                response(200, "Exact committed deposit replayed"),
+                response(201, "Deposit posted"), BAD_REQUEST,
+                response(403, "Active cashier assignment required"),
+                response(404, "Paid managed visit unavailable"),
+                response(409, "Stale financial revision or request conflict")
         );
 
         api.describe(

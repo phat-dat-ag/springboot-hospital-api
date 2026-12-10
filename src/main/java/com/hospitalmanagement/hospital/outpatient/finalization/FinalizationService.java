@@ -38,7 +38,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-class FinalizationService {
+public class FinalizationService {
     private static final String ENTITY = "outpatient_finalizations";
 
     private final OutpatientVisitRepository outpatientVisitRepository;
@@ -70,7 +70,8 @@ class FinalizationService {
                 && doctor.equals(responsible.doctorId());
         if (stored.isPresent()) {
             var signed = stored.get().view();
-            clinical = clinical && signed.signedBy().equals(actor);
+            clinical = doctor != null && doctor.equals(signed.physicianId())
+                    && signed.signedBy().equals(actor);
             Evidence evidence = clinical && signed.evidence() != null
                     ? signed.evidence()
                     : operationalEvidence(rooms);
@@ -102,7 +103,7 @@ class FinalizationService {
             blockers = operationalBlockers(blockers);
         }
 
-        String token = clinical ? reviewToken(visitId, evidence) : null;
+        String token = clinical ? reviewToken(visitId, evidence, blockers) : null;
         return new Review(
                 visitId,
                 responsible == null ? null : responsible.encounterId(),
@@ -168,7 +169,7 @@ class FinalizationService {
 
         Evidence evidence = new Evidence(rooms, finalizationRepository.evidence(visitId));
         String snapshot = objectMapper.writeValueAsString(evidence);
-        String token = OutpatientEvidenceDigest.sha256(visitId + ":" + snapshot);
+        String token = reviewToken(visitId, evidence, blockers);
         if (!request.reviewToken().equals(token)) {
             throw new BusinessException(ErrorCode.OUTPATIENT_REVIEW_STALE);
         }
@@ -256,8 +257,8 @@ class FinalizationService {
             }
         }
 
-        roomCareStore.unresolvedRequiredForVisit(visit).forEach(order ->
-                blockers.add(new Blocker("ANCILLARY_RESULTS_PENDING", order))
+        roomCareStore.unresolvedForVisit(visit).forEach(order ->
+                blockers.add(new Blocker("ANCILLARY_RESULTS_PENDING", order.id(), order.action()))
         );
         blockers.addAll(finalizationRepository.drafts(visit));
         blockers.addAll(finalizationRepository.pendingCorrections(visit));
@@ -266,7 +267,7 @@ class FinalizationService {
             blockers.add(new Blocker("RESPONSIBLE_ROOM_UNDETERMINED", null));
         } else if (responsible.doctorId() == null) {
             blockers.add(new Blocker("RESPONSIBLE_DOCTOR_UNASSIGNED", responsible.encounterId()));
-        } else if (!locallyEligible(responsible.doctorId())) {
+        } else if (!eligible(responsible.doctorId())) {
             blockers.add(new Blocker("RESPONSIBLE_DOCTOR_UNAVAILABLE", responsible.encounterId()));
         }
         if (rooms.stream().allMatch(RoomOutcome::resolved)
@@ -276,25 +277,33 @@ class FinalizationService {
         return List.copyOf(blockers);
     }
 
-    private boolean locallyEligible(UUID doctor) {
-        return doctorRepository.findById(doctor)
-                .filter(profile -> profile.getDeletedAt() == null && profile.getExternalUserId() != null)
-                .filter(profile -> profile.getLicenseExpiresOn() == null
-                        || !profile.getLicenseExpiresOn().isBefore(LocalDate.now(clinicClock)))
-                .isPresent();
+    private boolean eligible(UUID doctor) {
+        var profile = doctorRepository.findById(doctor)
+                .filter(item -> item.getDeletedAt() == null && item.getExternalUserId() != null)
+                .filter(item -> item.getLicenseExpiresOn() == null
+                        || !item.getLicenseExpiresOn().isBefore(LocalDate.now(clinicClock)));
+
+        try {
+            return profile.isPresent()
+                    && doctorEligibility.hasEligibleDoctorAccount(profile.get().getExternalUserId());
+        } catch (BusinessException failure) {
+            return false;
+        }
     }
 
     private static RoomOutcome responsibleRoom(List<RoomOutcome> rooms) {
+        var completed = rooms.stream()
+                .filter(room -> "completed".equals(room.status()))
+                .filter(room -> Objects.nonNull(room.resolutionRevision()))
+                .max(Comparator.comparing(RoomOutcome::resolutionRevision));
+
+        if (completed.isPresent()) {
+            return completed.get();
+        }
+
         var open = rooms.stream().filter(room -> !room.resolved()).toList();
-        if (open.size() == 1) {
-            return open.get(0);
-        }
-        if (!open.isEmpty()) {
-            return null;
-        }
-        return rooms.stream().filter(room -> Objects.nonNull(room.resolutionRevision()))
-                .max(Comparator.comparing(RoomOutcome::resolutionRevision))
-                .orElse(null);
+
+        return open.size() == 1 ? open.get(0) : null;
     }
 
     private static Evidence operationalEvidence(List<RoomOutcome> rooms) {
@@ -305,8 +314,14 @@ class FinalizationService {
         return blockers.stream().map(blocker -> new Blocker(blocker.code(), null)).toList();
     }
 
-    private String reviewToken(UUID visit, Evidence evidence) {
-        return OutpatientEvidenceDigest.sha256(visit + ":" + objectMapper.writeValueAsString(evidence));
+    private String reviewToken(UUID visit, Evidence evidence, List<Blocker> blockers) {
+        String snapshot = objectMapper.writeValueAsString(evidence);
+
+        if (!blockers.isEmpty()) {
+            snapshot += ":" + objectMapper.writeValueAsString(blockers);
+        }
+
+        return OutpatientEvidenceDigest.sha256(visit + ":" + snapshot);
     }
 
     private void auditRead(VisitState visit, UUID actor, String purpose) {

@@ -54,21 +54,16 @@ it. Rooms can complete without prescribing.
 | `POST /visits/{visitId}/finalization` | Current eligible physician assigned to the responsible room only. Send `requestId`, the reviewed `reviewToken`, and a nonblank overall `conclusion` up to 8,000 characters. Returns 201 for one committed finalization or 200 for the same committed request. |
 | `GET /visits/{visitId}/finalization` | The original signing physician with a current active linked account. Returns 200 with the signed conclusion and evidence as reviewed at signing. Unknown, unsigned, and out-of-scope records return 404. |
 
-When exactly one room remains unresolved it becomes responsible for the
-overall conclusion. After the last resolution, Hospital keeps that identity
-via the room with the highest recorded resolution revision. Registration order,
-ticket number and the staff member who performs a skip do not grant signing
-authority. For a patient-requested skip, the responsible room's already
-assigned eligible physician may sign after reviewing the other room evidence.
-If no physician is assigned, assign one through the existing authorized room
-route **before** skipping. A resolved room cannot be reassigned through that
-route. If it was skipped without an assignee or the assignee is no longer
-eligible, the visit remains blocked. An all-skipped visit has no completed
-clinical evidence and cannot be signed.
+The assigned eligible doctor of the latest **completed** room signs the
+overall conclusion. Hospital selects that room by its recorded resolution
+revision. Later patient-requested skips leave that responsibility with the
+completed room. When the responsible doctor is unavailable or ineligible,
+the visit remains blocked. An all-skipped visit with no room care can use
+[administrative cashier closure](API15-CASHIER-SETTLEMENT.md).
 
 `canFinalize` is true only when the caller is the responsible physician,
-all rooms are resolved, at least one room was completed, all required
-ancillary work has verified results or is validly cancelled, and outstanding
+all rooms are resolved, at least one room was completed, all ancillary work
+has verified results or was cancelled before performance, and outstanding
 prescription drafts and result corrections have been resolved. `evidence`
 groups room outcomes, room conclusions, signed-note and active-diagnosis IDs,
 current signed prescriptions, and verified result revisions by room. The
@@ -121,7 +116,7 @@ approved coverage, or performed ancillary charges.
    If edited, use the revision returned by the edit. Check `data.status`
    becomes `signed` and `data.signedAt` is present. Repeat independently in
    the second room if it needs a prescription.
-4. Complete or validly skip the rooms. Verify required ancillary results and
+4. Complete or validly skip the rooms. Verify performed ancillary results and
    finish pending corrections through the
    [ancillary API](API12-MANAGED-ANCILLARY-SERVICES.md).
    The responsible physician opens `GET /visits/{visitId}/finalization-review`
@@ -140,4 +135,4 @@ approved coverage, or performed ancillary charges.
 6. Use the same physician's bearer to read `GET /visits/{visitId}/finalization`.
    The response has `data.visitId`, `responsibleEncounterId`, `physicianId`,
    `signedBy`, `signedAt`, `conclusion`, and the preserved `evidence`.
-   Phase 5 uses this clinical state before balancing the visit ledger.
+   The cashier then uses this clinical state to [settle the visit](API15-CASHIER-SETTLEMENT.md).
