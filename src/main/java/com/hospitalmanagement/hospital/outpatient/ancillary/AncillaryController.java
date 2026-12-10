@@ -16,6 +16,7 @@ import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Deposi
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Draft;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.EnterResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Results;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.ServiceGrant;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.VerifiedResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Verify;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.WorkItem;
@@ -197,6 +198,21 @@ public class AncillaryController extends BaseController {
                 EncounterAccess.actorId(authentication),
                 request
         ));
+    }
+
+    @GetMapping("/ancillary/service-grants")
+    public ResponseEntity<@NonNull APIResponse<List<ServiceGrant>>> activeGrants(
+            @RequestParam(required = false)
+            UUID after,
+
+            @RequestParam(defaultValue = "20")
+            @Min(1)
+            @Max(100)
+            int size,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return ok(ancillaryWorkService.activeGrants(after, size, authentication));
     }
 
     @GetMapping("/ancillary/services/{serviceId}/worklist")

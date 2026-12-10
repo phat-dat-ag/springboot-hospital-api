@@ -3,6 +3,7 @@ package com.hospitalmanagement.hospital.outpatient.pharmacy;
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
+import com.hospitalmanagement.hospital.outpatient.VisitLookupRequest;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ConfigureProduct;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ConfirmPurchase;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.PrescriptionPage;
@@ -10,6 +11,7 @@ import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ProductP
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.PurchaseReview;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ReceiveStock;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.SaleReceipt;
+import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.SettledVisitPage;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.StockReceipt;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -47,6 +49,20 @@ public class PharmacyController extends BaseController {
 
     private final PharmacyService pharmacyService;
     private final PharmacyInventoryService pharmacyInventoryService;
+
+    @PostMapping("/visits/lookup")
+    public ResponseEntity<@NonNull APIResponse<SettledVisitPage>> lookupVisits(
+            @Valid
+            @RequestBody
+            VisitLookupRequest request,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                pharmacyService.lookupVisits(request, authentication),
+                noStore(HttpStatus.OK)
+        );
+    }
 
     @GetMapping(PRESCRIPTIONS)
     public ResponseEntity<@NonNull APIResponse<PrescriptionPage>> prescriptions(

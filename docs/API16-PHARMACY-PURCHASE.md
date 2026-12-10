@@ -43,6 +43,26 @@ lot number keep their original expiry date. Stock is eligible through the
 expiry date in the clinic calendar. The system selects the earliest expiry
 first and uses the lot UUID to break ties.
 
+## Find a settled visit
+
+Send the patient's hospital MRN to `POST /visits/lookup` with an active
+STAFF pharmacy assignment. Matching uses the exact, case-sensitive MRN after
+trimming outer whitespace. The lookup returns settled visits with at least
+one current signed room prescription, including visits with dispensed
+prescriptions so staff can find their receipts.
+
+```json
+{"medicalRecordNumber":"MRN-EXAMPLE","size":20}
+```
+
+The response lists `visitId`, `registrationDate`, `receptionNumber`, and
+`settledAt`. Select the visit by date and reception number, then open
+`GET /visits/{visitId}/prescriptions`. Unknown and inactive charts and
+patients with no eligible visits return an empty list. Missing pharmacy
+assignment returns 403. Follow `nextCursor` as `after` with the same MRN.
+Page size defaults to 20 and allows 1–50. Hospital audits each disclosed
+visit. Payments and dispensing go through the purchase endpoint.
+
 ## Buy a complete prescription
 
 | Request | Response |

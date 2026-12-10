@@ -22,6 +22,13 @@ final class PharmacyOpenApi {
 
     public static void document(OperationDocumentation api) {
         api.describe(
+                POST, PHARMACY + "/visits/lookup",
+                "Find settled visits with signed prescriptions by exact hospital medical record number",
+                response(200, "Settled visits with signed prescriptions, or an empty page"),
+                BAD_REQUEST, ASSIGNMENT_REQUIRED
+        );
+
+        api.describe(
                 GET, PRESCRIPTIONS,
                 "List current signed prescriptions for a settled visit",
                 response(200, "Signed prescriptions and dispensing status"), BAD_REQUEST,

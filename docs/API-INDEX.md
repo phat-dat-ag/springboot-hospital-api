@@ -57,6 +57,19 @@ Use `code` to choose the next action. The message is human-readable. The
 feature guides specify which writes can be replayed and which require a refresh
 first. There is no general promise that a timed-out POST can be sent with a new key.
 
+## Outpatient screen entry points
+
+Paths are relative to `/api/v1/hospital/outpatient`. Use a User-issued bearer.
+
+| Screen | Starting request | Next action |
+| --- | --- | --- |
+| Reception | `GET /reception/tickets?queue=NON_BHYT` with a STAFF bearer | Call a ticket, identify the patient, and register the visit. The patient can present their hospital MRN at cashier and pharmacy. [Intake guide](API10-MANAGED-OUTPATIENT-INTAKE.md) |
+| Cashier | `POST /cashier/visits/lookup` with the exact MRN and an active cashier assignment | Use the returned `visitId` and available reviews to open examination payment, ancillary finance, or settlement. [Cashier lookup](API15-CASHIER-SETTLEMENT.md#find-open-visits) |
+| Room operator | `GET /rooms`, then `GET /rooms/{roomId}/tickets` with an active room grant | Call the ticket, assign the doctor, and record arrival. [Room guide](API11-MANAGED-ROOM-CARE.md) |
+| Doctor | `GET /room-encounters/assigned` with an eligible linked doctor account | Use `encounterId` for care and the chart. Use `ticket.visitId` for visit progress, result readback, and finalization. [Managed assignments](API11-MANAGED-ROOM-CARE.md#assigned-managed-rooms) |
+| Ancillary operator or verifier | `GET /ancillary/service-grants` with a STAFF bearer | Use a returned `serviceId` to open the worklist. `canVerify` indicates verification permission. [Service grants](API12-MANAGED-ANCILLARY-SERVICES.md#discover-your-services) |
+| Pharmacy | `POST /pharmacy/visits/lookup` with the exact MRN and an active pharmacy assignment | Open the returned settled `visitId` to list signed prescriptions. [Pharmacy lookup](API16-PHARMACY-PURCHASE.md#find-a-settled-visit) |
+
 ## Supported workflow order
 
 | Step | Implementation guide |

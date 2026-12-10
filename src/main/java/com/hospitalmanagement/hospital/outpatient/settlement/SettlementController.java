@@ -3,6 +3,8 @@ package com.hospitalmanagement.hospital.outpatient.settlement;
 import com.hospitalmanagement.hospital.common.controller.BaseController;
 import com.hospitalmanagement.hospital.common.response.APIResponse;
 import com.hospitalmanagement.hospital.config.OpenApiConfig;
+import com.hospitalmanagement.hospital.outpatient.VisitLookupRequest;
+import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.CashierVisitPage;
 import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.ConfirmSettlement;
 import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.Outcome;
 import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.SettlementReview;
@@ -26,13 +28,27 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/hospital/outpatient/visits/{visitId}")
+@RequestMapping("/api/v1/hospital/outpatient")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @RequiredArgsConstructor
 public class SettlementController extends BaseController {
     private final SettlementService settlementService;
 
-    @GetMapping("/settlement-review")
+    @PostMapping("/cashier/visits/lookup")
+    public ResponseEntity<@NonNull APIResponse<CashierVisitPage>> lookupVisits(
+            @Valid
+            @RequestBody
+            VisitLookupRequest request,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                settlementService.lookupVisits(request, authentication),
+                ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        );
+    }
+
+    @GetMapping("/visits/{visitId}/settlement-review")
     public ResponseEntity<@NonNull APIResponse<SettlementReview>> review(
             @PathVariable
             UUID visitId,
@@ -43,7 +59,7 @@ public class SettlementController extends BaseController {
                 ResponseEntity.ok().cacheControl(CacheControl.noStore()));
     }
 
-    @PostMapping("/settlement")
+    @PostMapping("/visits/{visitId}/settlement")
     public ResponseEntity<@NonNull APIResponse<Outcome>> confirm(
             @PathVariable
             UUID visitId,

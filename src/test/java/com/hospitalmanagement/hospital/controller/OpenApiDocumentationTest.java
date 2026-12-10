@@ -337,6 +337,30 @@ class OpenApiDocumentationTest {
     }
 
     @Test
+    void outpatientOperatorEntryPointsHaveBearerSecurityAndDocumentTheirInputs() throws Exception {
+        String outpatient = "$.paths['/api/v1/hospital/outpatient";
+        String cashier = outpatient + "/cashier/visits/lookup'].post";
+        String pharmacy = outpatient + "/pharmacy/visits/lookup'].post";
+        String doctor = outpatient + "/room-encounters/assigned'].get";
+        String grants = outpatient + "/ancillary/service-grants'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(cashier + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(cashier + ".requestBody.required").value(true))
+                .andExpect(jsonPath(pharmacy + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(pharmacy + ".requestBody.required").value(true))
+                .andExpect(jsonPath(doctor + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(doctor + ".parameters[*].name")
+                        .value(containsInAnyOrder("after", "size")))
+                .andExpect(jsonPath(grants + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(grants + ".parameters[*].name")
+                        .value(containsInAnyOrder("after", "size")))
+                .andExpect(jsonPath("$.components.schemas.VisitLookupRequest.required")
+                        .value(containsInAnyOrder("medicalRecordNumber")));
+    }
+
+    @Test
     void missingManagedPaymentKeyUsesTheDocumentedGenericError() throws Exception {
         mockMvc.perform(post("/api/v1/hospital/outpatient/visits/{visitId}/examination-payment",
                         "10000000-0000-4000-8000-000000000001")

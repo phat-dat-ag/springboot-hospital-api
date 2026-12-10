@@ -4,6 +4,38 @@ Use an active STAFF cashier assignment and a User-issued bearer. Paths are
 relative to `/api/v1/hospital/outpatient/visits/{visitId}`. Responses use the
 Hospital envelope and `Cache-Control: no-store`.
 
+## Find open visits
+
+Send the patient's hospital MRN to
+`POST /api/v1/hospital/outpatient/cashier/visits/lookup` using an active
+STAFF cashier assignment. The request body keeps the MRN out of the URL.
+Matching uses the exact, case-sensitive value after trimming outer whitespace.
+
+```json
+{"medicalRecordNumber":"MRN-EXAMPLE","size":20}
+```
+
+Each `items` entry contains `visitId`, `registrationDate`, `receptionNumber`,
+and `actions`. Match the date and reception number to the patient's visit.
+Unknown or inactive charts and patients without an open visit return an
+empty list. Missing cashier assignment returns 403. Hospital audits each
+disclosed visit.
+
+| Action | Open using the returned `visitId` |
+| --- | --- |
+| `REVIEW_EXAMINATION_PAYMENT` | `GET /visits/{visitId}` for the current examination quote. |
+| `REVIEW_ANCILLARY_FINANCE` | `GET /visits/{visitId}/ancillary-finance` for orders, balances, and the finance revision. |
+| `REVIEW_SETTLEMENT` | `GET /visits/{visitId}/settlement-review` for signature and settlement blockers, or the current review token. |
+
+An unpaid visit offers examination payment review. A paid visit awaiting
+clinical closure offers ancillary finance and settlement review. A signed
+visit awaiting settlement offers settlement review. Follow the selected
+review's status, blockers, and tokens before posting any movement.
+Page size defaults to 20 and allows 1–50. Send `nextCursor` as `after` with
+the same MRN for the next page.
+
+## Review and confirm a selected visit
+
 | Request | Behavior |
 | --- | --- |
 | `GET /settlement-review` | Returns 200 with the current status, review blockers, and financial breakdown. An eligible visit includes a `reviewToken`. A settled visit includes the posted settlement and its stored breakdown. |

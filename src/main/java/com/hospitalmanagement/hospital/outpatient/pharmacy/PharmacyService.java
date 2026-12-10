@@ -10,6 +10,7 @@ import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository.VisitState;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
+import com.hospitalmanagement.hospital.outpatient.VisitLookupRequest;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ConfirmPurchase;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ItemIssue;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.PharmacyPrescription;
@@ -19,6 +20,8 @@ import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.PricedLi
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.ProductPrice;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.PurchaseReview;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.SaleReceipt;
+import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.SettledVisitPage;
+import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyDtos.SettledVisitSummary;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyInventoryStore.StockLot;
 import com.hospitalmanagement.hospital.outpatient.pharmacy.PharmacyStore.PrescriptionHeader;
 
@@ -52,6 +55,38 @@ public class PharmacyService {
     private final OutpatientRequestLocks outpatientRequestLocks;
     private final ObjectMapper objectMapper;
     private final Clock clinicClock;
+
+    @Transactional
+    public SettledVisitPage lookupVisits(
+            VisitLookupRequest request,
+            JwtAuthenticationToken authentication
+    ) {
+        UUID actor = pharmacist(authentication);
+        var rows = outpatientVisitRepository.findSettledForPharmacy(request);
+        int size = request.size();
+
+        var visits = rows.stream().limit(size).map(row -> {
+            outpatientAuditRepository.recordRead(
+                    actor,
+                    row.patientId(),
+                    "outpatient_visits",
+                    row.visitId(),
+                    "pharmacy_visit_lookup"
+            );
+
+            return new SettledVisitSummary(
+                    row.visitId(),
+                    row.registrationDate(),
+                    row.number(),
+                    row.settledAt().toInstant()
+            );
+        }).toList();
+
+        return new SettledVisitPage(
+                visits,
+                rows.size() > size ? rows.get(size - 1).visitId() : null
+        );
+    }
 
     @Transactional
     public PrescriptionPage prescriptions(

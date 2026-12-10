@@ -8,6 +8,7 @@ import com.hospitalmanagement.hospital.outpatient.TicketChange;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Ticket;
 import com.hospitalmanagement.hospital.outpatient.intake.ReceptionService;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignedRoomPage;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignDoctor;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.CallRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.DepartRoom;
@@ -55,6 +56,24 @@ import java.util.UUID;
 public class RoomCareController extends BaseController {
     private final RoomCareService roomCareService;
     private final ReceptionService receptionService;
+
+    @GetMapping("/room-encounters/assigned")
+    public ResponseEntity<@NonNull APIResponse<AssignedRoomPage>> assignedRooms(
+            @RequestParam(required = false)
+            UUID after,
+
+            @RequestParam(defaultValue = "20")
+            @Min(1)
+            @Max(IntakeDtos.MAX_PAGE_SIZE)
+            int size,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return success(
+                roomCareService.assignedRooms(after, size, authentication),
+                noStore(HttpStatus.OK)
+        );
+    }
 
     @GetMapping("/rooms/{roomId}/tickets")
     public ResponseEntity<@NonNull APIResponse<QueuePage>> queue(

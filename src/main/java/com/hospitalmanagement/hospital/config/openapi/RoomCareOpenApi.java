@@ -15,6 +15,15 @@ final class RoomCareOpenApi {
 
     public static void document(OperationDocumentation api) {
         api.describe(
+                GET,
+                OUTPATIENT + "/room-encounters/assigned",
+                "List the caller's managed room encounters needing care or visit closure",
+                response(200, "Assigned managed room encounters and ticket progress"),
+                BAD_REQUEST,
+                response(403, "Active Hospital doctor profile and eligible doctor account required")
+        );
+
+        api.describe(
                 POST,
                 OUTPATIENT + "/reception/tickets/{ticketId}/miss",
                 "Mark a called reception ticket missed before registration",

@@ -121,6 +121,21 @@ authorized room physician signs or discards it. A skip before room care makes
 the original examination allocation refundable during
 [cashier settlement](API15-CASHIER-SETTLEMENT.md).
 
+### Assigned managed rooms
+
+An eligible doctor with an active linked Hospital profile starts at
+`GET /room-encounters/assigned?size=20`. The page contains only their
+assigned paid rooms with an arrived patient, active or paused care, or a
+completed or departed room on a visit still awaiting closure. An eligible
+doctor with no matching assignments sees an empty list. The legacy
+`GET /api/v1/hospital/encounters/assigned` keeps its existing scope.
+
+Use each `items` entry's `encounterId` for the room actions and shared
+clinical chart, and `ticket.visitId` for progress and finalization review.
+Room and ticket state indicate the next clinical action. Finalization review
+identifies the responsible signer. Follow `nextCursor` as `after`. Page size
+defaults to 20 and allows 1–100.
+
 ### Patient leaves after care starts
 
 The assigned doctor posts `/room-encounters/{encounterId}/departure` while

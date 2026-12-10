@@ -22,6 +22,15 @@ final class OutpatientClinicalOpenApi {
 
     public static void document(OperationDocumentation api) {
         api.describe(
+                POST,
+                OUTPATIENT + "/cashier/visits/lookup",
+                "Find open cashier visits by exact hospital medical record number",
+                response(200, "Open visits and available financial reviews, or an empty page"),
+                BAD_REQUEST,
+                response(403, "Active cashier assignment required")
+        );
+
+        api.describe(
                 GET,
                 VISIT + "/settlement-review",
                 "Review cashier settlement, original allocations and closure blockers",

@@ -13,6 +13,7 @@ envelope and `Cache-Control: no-store`.
 | `GET /visits/{visitId}/ancillary-finance` | STAFF with an active cashier assignment. Returns the visit revision, balances and financial order list. |
 | `POST /visits/{visitId}/ancillary-authorizations` | Assigned STAFF cashier. Commits approval and any money received. Returns 201 or 200 replay. |
 | `POST /visits/{visitId}/ancillary-deposits` | Assigned STAFF cashier. Records an agreed deposit for anticipated work, without assigning it to an order. Returns 201 or 200 replay. |
+| `GET /ancillary/service-grants` | STAFF. Lists the caller's active service grants and verification permission. |
 | `GET /ancillary/services/{serviceId}/worklist` | STAFF with an active grant for the selected service. Lists ordered and in-progress work. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/start` | STAFF granted the service. Claims a specific approved order. |
 | `POST /ancillary/services/{serviceId}/orders/{orderId}/work-start` | Assigned performer with a current service grant. Records that physical work began. |
@@ -35,6 +36,16 @@ Lists accept `size` from 1 through 100 (default 20). The current verified result
 stays visible while paging through older revisions. Finance and operations
 return minimal identifiers and stage data. The cashier view omits the clinical
 request and results. Omit `after` and `before` on the first page.
+
+## Discover your services
+
+A STAFF operator or verifier starts at `GET /ancillary/service-grants?size=20`.
+The response lists `serviceId`, `code`, `name`, and `canVerify` for their
+active grants. Staff without grants get an empty list. Open
+`GET /ancillary/services/{serviceId}/worklist` for a selected service, then
+choose an order. Carry the last `serviceId` as `after` when paging. The
+service grant, performer, and independent verifier rules apply to work
+and results.
 
 ## Order and cashier workflow
 
