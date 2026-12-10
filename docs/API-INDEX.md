@@ -69,10 +69,11 @@ first. There is no general promise that a timed-out POST can be sent with a new 
 | 5. Complete or record a patient-requested skip for each room. | [Room outcomes](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes) |
 | 6. Review the signed prescriptions, room outcomes and verified results. Have the responsible physician sign and read the overall conclusion. | [Room prescriptions and visit finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md) |
 | 7. Review and settle the balance. Use administrative closure if all rooms were skipped before care. | [Cashier settlement](API15-CASHIER-SETTLEMENT.md) |
+| 8. If the patient chooses to buy medication, review and dispense each chosen prescription in full. | [Pharmacy purchase and dispensing](API16-PHARMACY-PURCHASE.md) |
 
 Managed visits use this workflow for one or several rooms. Prescribe while the
 room is in progress, and resolve drafts before closing it. Completion closes
-one room at a time. Pharmacy sales follow in a later phase. See the
+one room at a time. See the
 [workflow overview](OUTPATIENT-WORKFLOW.md) for transitions and dependencies.
 
 Phase 4.2 adds [reception patient identification, lane numbering, and doctor
@@ -108,10 +109,8 @@ body and uses the configured route security rules.
 
 ## Generated OpenAPI response notes
 
-The generated inventory has **61 paths and 73 operations**. It covers 48
-managed workflow operations, 16 shared patient and clinical operations, seven
-legacy operations and two technical adapters. Use the feature guides alongside
-the generated schemas when interpreting response lists.
+The generated inventory has **84 paths and 102 operations**. Use the feature
+guides alongside the generated schemas when interpreting response lists.
 
 | Contract note | Actual behavior to handle |
 | --- | --- |

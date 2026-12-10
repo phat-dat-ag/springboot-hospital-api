@@ -34,7 +34,8 @@ to nine integer and three fractional digits. Optional fields are
 `durationDays` (positive), `startsOn`, `endsOn` (ISO clinic dates, ordered
 when both are supplied), `instructions`, and `asNeeded` (default false).
 Use the generated request and item schemas for field length limits. IDs and
-quantities of signed items are available to the future pharmacy workflow.
+quantities of signed items are available to the [pharmacy workflow](API16-PHARMACY-PURCHASE.md)
+after cashier settlement.
 
 A draft starts at revision 0. On a stale edit, sign, or discard, re-read the
 prescription and have the physician review the latest version. Keep the UUID

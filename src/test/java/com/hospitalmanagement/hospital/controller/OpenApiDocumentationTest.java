@@ -82,6 +82,23 @@ class OpenApiDocumentationTest {
     private ObjectMapper objectMapper;
 
     @Test
+    void phaseSixDocumentsPharmacyQuotePurchaseReceiptAndSetup() throws Exception {
+        String pharmacy = "$.paths['/api/v1/hospital/outpatient/pharmacy";
+        String prescription = pharmacy + "/visits/{visitId}/prescriptions/{prescriptionId}";
+        String sale = prescription + "/sale']";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(prescription + "/review'].get.responses['200']").exists())
+                .andExpect(jsonPath(sale + ".get.responses['200']").exists())
+                .andExpect(jsonPath(sale + ".post.responses['201']").exists())
+                .andExpect(jsonPath(pharmacy + "/catalog/{medicationId}/stock-receipts'].post")
+                        .exists())
+                .andExpect(jsonPath("$.components.schemas.ConfirmPurchase.properties.reviewToken")
+                        .exists());
+    }
+
+    @Test
     void phaseFiveDocumentsCashierReviewAndConfirmation() throws Exception {
         String visit = "$.paths['/api/v1/hospital/outpatient/visits/{visitId}";
 
