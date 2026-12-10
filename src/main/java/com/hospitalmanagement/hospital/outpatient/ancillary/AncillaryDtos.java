@@ -19,6 +19,17 @@ public final class AncillaryDtos {
     private AncillaryDtos() {
     }
 
+    public record ServiceGrant(
+            UUID serviceId,
+
+            String code,
+
+            String name,
+
+            boolean canVerify
+    ) {
+    }
+
     public record CatalogService(
             UUID id,
 

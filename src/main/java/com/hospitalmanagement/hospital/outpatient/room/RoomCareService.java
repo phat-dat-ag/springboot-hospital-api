@@ -15,6 +15,7 @@ import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientTicketRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
+import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignedRoomPage;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.AssignDoctor;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.DepartRoom;
 import com.hospitalmanagement.hospital.outpatient.room.RoomCareDtos.PauseRoom;
@@ -56,6 +57,38 @@ public class RoomCareService {
     private final CashierAssignmentRepository cashierAssignmentRepository;
     private final OutpatientVisitRepository outpatientVisitRepository;
     private final OutpatientTicketRepository outpatientTicketRepository;
+
+    @Transactional
+    public AssignedRoomPage assignedRooms(
+            UUID after,
+            int size,
+            JwtAuthenticationToken authentication
+    ) {
+        EncounterAccess.requireRole(authentication, "ROLE_DOCTOR");
+
+        UUID actor = EncounterAccess.actorId(authentication);
+        UUID doctor = encounterAccess.requireActiveDoctor(actor);
+
+        var rows = roomCareStore.assignedRooms(doctor, after, size + 1);
+
+        var rooms = rows.stream().limit(size).map(row -> {
+            RoomProgress progress = row.progress();
+
+            outpatientAuditRepository.recordRead(
+                    actor,
+                    row.patientId(),
+                    "medical_encounters",
+                    progress.encounterId(),
+                    "assigned_room_worklist_read"
+            );
+
+            return progress;
+        }).toList();
+
+        UUID next = rows.size() > size ? rooms.get(size - 1).encounterId() : null;
+
+        return new AssignedRoomPage(rooms, next);
+    }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public QueuePage queue(

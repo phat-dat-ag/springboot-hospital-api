@@ -17,6 +17,14 @@ final class AncillaryOpenApi {
     public static void document(OperationDocumentation api) {
         api.describe(
                 GET,
+                OUTPATIENT + "/ancillary/service-grants",
+                "List the caller's active ancillary service grants",
+                response(200, "Granted services and verification permission, or an empty list"),
+                BAD_REQUEST
+        );
+
+        api.describe(
+                GET,
                 OUTPATIENT + "/ancillary/catalog",
                 "List active ancillary services at their effective clinic-date tariff",
                 response(200, "OK"),

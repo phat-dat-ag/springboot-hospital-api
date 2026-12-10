@@ -8,10 +8,15 @@ import com.hospitalmanagement.hospital.outpatient.OutpatientAuditRepository;
 import com.hospitalmanagement.hospital.outpatient.OutpatientEvidenceDigest;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository;
+import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository.CashierVisit;
 import com.hospitalmanagement.hospital.outpatient.OutpatientVisitRepository.VisitState;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
+import com.hospitalmanagement.hospital.outpatient.VisitLookupRequest;
 import com.hospitalmanagement.hospital.outpatient.finalization.FinalizationDtos.Blocker;
 import com.hospitalmanagement.hospital.outpatient.finalization.FinalizationService;
+import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.CashierAction;
+import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.CashierVisitPage;
+import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.CashierVisitSummary;
 import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.ConfirmSettlement;
 import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.Outcome;
 import com.hospitalmanagement.hospital.outpatient.settlement.SettlementDtos.SettlementReview;
@@ -44,6 +49,54 @@ public class SettlementService {
     private final OutpatientRequestLocks outpatientRequestLocks;
     private final FinalizationService finalizationService;
     private final ObjectMapper objectMapper;
+
+    @Transactional
+    public CashierVisitPage lookupVisits(
+            VisitLookupRequest request,
+            JwtAuthenticationToken authentication
+    ) {
+        UUID actor = cashier(authentication);
+
+        var rows = outpatientVisitRepository.findOpenForCashier(request);
+        int size = request.size();
+
+        var visits = rows.stream().limit(size).map(row -> {
+            outpatientAuditRepository.recordRead(
+                    actor,
+                    row.patientId(),
+                    "outpatient_visits",
+                    row.visitId(),
+                    "cashier_visit_lookup"
+            );
+
+            return new CashierVisitSummary(
+                    row.visitId(),
+                    row.registrationDate(),
+                    row.number(),
+                    actions(row)
+            );
+        }).toList();
+
+        return new CashierVisitPage(
+                visits,
+                rows.size() > size ? rows.get(size - 1).visitId() : null
+        );
+    }
+
+    private static List<CashierAction> actions(CashierVisit visit) {
+        if (!visit.paid()) {
+            return List.of(CashierAction.REVIEW_EXAMINATION_PAYMENT);
+        }
+
+        if (visit.signed()) {
+            return List.of(CashierAction.REVIEW_SETTLEMENT);
+        }
+
+        return List.of(
+                CashierAction.REVIEW_ANCILLARY_FINANCE,
+                CashierAction.REVIEW_SETTLEMENT
+        );
+    }
 
     @Transactional
     public SettlementReview review(UUID visit, JwtAuthenticationToken authentication) {

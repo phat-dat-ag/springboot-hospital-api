@@ -3,6 +3,7 @@ package com.hospitalmanagement.hospital.outpatient.ancillary;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CatalogService;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CreateOrder;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Order;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.ServiceGrant;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.WorkItem;
 
 import lombok.RequiredArgsConstructor;
@@ -133,6 +134,22 @@ public class AncillaryOrderStore {
                 .param("after", after)
                 .param("limit", limit)
                 .query((row, index) -> state(row))
+                .list();
+    }
+
+    public List<ServiceGrant> activeGrants(UUID actor, UUID after, int limit) {
+        return jdbc.sql("""
+                        SELECT s.id AS service_id, s.code, s.name, a.can_verify
+                        FROM ancillary_staff_assignments a
+                        JOIN ancillary_services s ON s.id = a.service_id
+                        WHERE a.staff_user_id = :actor AND a.ended_at IS NULL
+                          AND (CAST(:after AS uuid) IS NULL OR s.id > :after)
+                        ORDER BY s.id LIMIT :limit
+                        """)
+                .param("actor", actor)
+                .param("after", after)
+                .param("limit", limit)
+                .query(ServiceGrant.class)
                 .list();
     }
 

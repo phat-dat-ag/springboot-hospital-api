@@ -9,11 +9,36 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 public final class SettlementDtos {
     private SettlementDtos() {
+    }
+
+    public enum CashierAction {
+        REVIEW_EXAMINATION_PAYMENT,
+        REVIEW_ANCILLARY_FINANCE,
+        REVIEW_SETTLEMENT
+    }
+
+    public record CashierVisitSummary(
+            UUID visitId,
+
+            LocalDate registrationDate,
+
+            long receptionNumber,
+
+            List<CashierAction> actions
+    ) {
+    }
+
+    public record CashierVisitPage(
+            List<CashierVisitSummary> items,
+
+            UUID nextCursor
+    ) {
     }
 
     public record ConfirmSettlement(

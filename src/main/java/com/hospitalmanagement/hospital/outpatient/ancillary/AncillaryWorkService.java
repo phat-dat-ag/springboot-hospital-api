@@ -8,6 +8,7 @@ import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CatalogService;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CreateOrder;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.ServiceGrant;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.WorkItem;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryOrderStore.OrderState;
 
@@ -30,6 +31,18 @@ class AncillaryWorkService {
     private final AncillaryFinanceStore ancillaryFinanceStore;
     private final OutpatientRequestLocks outpatientRequestLocks;
     private final Clock clinicClock;
+
+    @Transactional(readOnly = true)
+    public List<ServiceGrant> activeGrants(
+            UUID after,
+            int size,
+            JwtAuthenticationToken authentication
+    ) {
+        EncounterAccess.requireRole(authentication, "ROLE_STAFF");
+        UUID actor = EncounterAccess.actorId(authentication);
+
+        return ancillaryOrderStore.activeGrants(actor, after, size);
+    }
 
     public List<CatalogService> catalog(
             UUID after,

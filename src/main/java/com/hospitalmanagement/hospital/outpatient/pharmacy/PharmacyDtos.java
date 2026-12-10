@@ -21,6 +21,24 @@ public final class PharmacyDtos {
     private PharmacyDtos() {
     }
 
+    public record SettledVisitSummary(
+            UUID visitId,
+
+            LocalDate registrationDate,
+
+            long receptionNumber,
+
+            Instant settledAt
+    ) {
+    }
+
+    public record SettledVisitPage(
+            List<SettledVisitSummary> items,
+
+            UUID nextCursor
+    ) {
+    }
+
     public record ConfirmPurchase(
             @NotNull
             UUID requestId,

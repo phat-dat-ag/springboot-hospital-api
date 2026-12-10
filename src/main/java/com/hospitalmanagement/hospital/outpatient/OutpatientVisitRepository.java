@@ -9,6 +9,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +18,18 @@ import java.util.UUID;
 @Repository
 @RequiredArgsConstructor
 public class OutpatientVisitRepository {
+    private static final String LOOKUP_SCOPE = """
+            FROM patients p
+            JOIN outpatient_visits v ON v.patient_id = p.id AND v.payment_category IS NOT NULL
+            JOIN outpatient_tickets t ON t.visit_id = v.id AND t.encounter_id IS NULL
+                AND t.status <> 'cancelled'
+            """;
+
+    private static final String LOOKUP_FILTER = """
+            WHERE p.deleted_at IS NULL AND p.medical_record_number = :mrn
+              AND (CAST(:after AS uuid) IS NULL OR v.id > :after)
+            """;
+
     private final JdbcClient jdbc;
 
     public Optional<VisitState> findVisit(UUID id, boolean lock) {
@@ -54,6 +68,81 @@ public class OutpatientVisitRepository {
                 .query(UUID.class)
                 .optional()
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    public List<CashierVisit> findOpenForCashier(VisitLookupRequest request) {
+        return jdbc.sql("""
+                        SELECT v.id AS visit_id, p.id AS patient_id, v.registration_date,
+                               coalesce(t.reception_display_number, t.ticket_number) AS number,
+                               EXISTS (
+                                   SELECT 1 FROM active_outpatient_money_movements m
+                                   WHERE m.visit_id = v.id AND m.kind = 'examination_payment'
+                               ) AS paid,
+                               EXISTS (SELECT 1 FROM outpatient_finalizations f
+                                       WHERE f.visit_id = v.id) AS signed
+                        """ + LOOKUP_SCOPE + LOOKUP_FILTER + """
+                          AND NOT EXISTS (SELECT 1 FROM outpatient_settlements s
+                                          WHERE s.visit_id = v.id)
+                          AND NOT EXISTS (SELECT 1 FROM outpatient_administrative_closures a
+                                          WHERE a.visit_id = v.id)
+                        ORDER BY v.id LIMIT :limit
+                        """)
+                .param("mrn", request.medicalRecordNumber().strip())
+                .param("after", request.after())
+                .param("limit", request.size() + 1)
+                .query(CashierVisit.class)
+                .list();
+    }
+
+    public List<DispensingVisit> findSettledForPharmacy(VisitLookupRequest request) {
+        return jdbc.sql("""
+                        SELECT v.id AS visit_id, p.id AS patient_id, v.registration_date,
+                               coalesce(t.reception_display_number, t.ticket_number) AS number,
+                               s.settled_at
+                        """ + LOOKUP_SCOPE + """
+                        JOIN outpatient_settlements s ON s.visit_id = v.id
+                        """ + LOOKUP_FILTER + """
+                          AND EXISTS (
+                              SELECT 1 FROM medical_encounters e
+                              JOIN prescriptions rx ON rx.encounter_id = e.id
+                              WHERE e.visit_id = v.id AND e.room_id IS NOT NULL
+                                AND rx.status = 'signed'
+                          )
+                        ORDER BY v.id LIMIT :limit
+                        """)
+                .param("mrn", request.medicalRecordNumber().strip())
+                .param("after", request.after())
+                .param("limit", request.size() + 1)
+                .query(DispensingVisit.class)
+                .list();
+    }
+
+    public record CashierVisit(
+            UUID visitId,
+
+            UUID patientId,
+
+            LocalDate registrationDate,
+
+            long number,
+
+            boolean paid,
+
+            boolean signed
+    ) {
+    }
+
+    public record DispensingVisit(
+            UUID visitId,
+
+            UUID patientId,
+
+            LocalDate registrationDate,
+
+            long number,
+
+            OffsetDateTime settledAt
+    ) {
     }
 
     public record VisitState(

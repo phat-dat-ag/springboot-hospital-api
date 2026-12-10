@@ -142,6 +142,29 @@ public class RoomCareStore {
                 .list();
     }
 
+    public List<RoomState> assignedRooms(UUID doctor, UUID after, int limit) {
+        return jdbcClient.sql(PAID_ROOMS + """
+                        AND e.doctor_id = :doctor
+                        AND (
+                            (e.status IN ('arrived', 'in_progress') AND t.status = 'serving')
+                            OR (e.status = 'paused' AND t.status = 'paused')
+                            OR (e.status = 'completed' AND t.status = 'served')
+                            OR (e.status = 'left_during_care' AND t.status = 'cancelled')
+                        )
+                        AND NOT EXISTS (SELECT 1 FROM outpatient_finalizations f
+                                        WHERE f.visit_id = e.visit_id)
+                        AND NOT EXISTS (SELECT 1 FROM outpatient_settlements s
+                                        WHERE s.visit_id = e.visit_id)
+                        AND (CAST(:after AS uuid) IS NULL OR e.id > :after)
+                        ORDER BY e.id LIMIT :limit
+                        """)
+                .param("doctor", doctor)
+                .param("after", after)
+                .param("limit", limit)
+                .query((row, index) -> state(row))
+                .list();
+    }
+
     public List<RoomTicket> activeTickets(UUID room, LocalDate date, long after, int limit) {
         return jdbcClient.sql(PAID_ROOMS + """
                         AND r.id = :room AND c.clinic_date = :date AND t.ticket_number > :after

@@ -183,6 +183,10 @@ public class UserSecurityConfig {
                 ).hasRole("ADMIN")
 
                 .requestMatchers(
+                        "/api/v1/hospital/outpatient/room-encounters/assigned"
+                ).hasRole("DOCTOR")
+
+                .requestMatchers(
                         HttpMethod.POST,
                         "/api/v1/hospital/outpatient/room-encounters/*/start",
                         "/api/v1/hospital/outpatient/room-encounters/*/completion",

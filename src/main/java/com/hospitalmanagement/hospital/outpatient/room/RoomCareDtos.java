@@ -112,4 +112,11 @@ public final class RoomCareDtos {
             List<RoomProgress> rooms
     ) {
     }
+
+    public record AssignedRoomPage(
+            List<RoomProgress> items,
+
+            UUID nextCursor
+    ) {
+    }
 }
