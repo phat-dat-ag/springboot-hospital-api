@@ -28,6 +28,9 @@ already has the patient context through the separate patient APIs.
 
 ## Reception and room selection
 
+See the [Phase 4.2 guide](API14-RECEPTION-IDENTITY-AND-SCHEDULING.md) for
+reception display ranges and exact patient identification after a ticket is called.
+
 Issue and call requests both have `requestId` (a client-generated UUID) and
 `queue` (`BHYT`, `NON_BHYT`, or `PRIORITY`). Generate separate IDs for
 issuance and calling. A successful command can be replayed with the same
@@ -36,8 +39,8 @@ identity and its current state. A 204 call consumes no request ID.
 The ticket's `changedAt` supports [missed-ticket recovery](API11-MANAGED-ROOM-CARE.md#reception-and-room-queue-routes).
 
 Each reception lane has its own sequence starting at 1 per clinic day. Calls
-claim the lowest-numbered waiting ticket. The active list contains waiting,
-serving and missed tickets ordered by number. Pass `date=YYYY-MM-DD` to select
+claim the earliest-issued waiting ticket. The active list contains waiting,
+serving and missed tickets in issuance order. Pass `date=YYYY-MM-DD` to select
 the original scope or omit it for the current clinic date. Pass the previous
 `nextCursor` as `after`, preserving queue and date. Reception `after` defaults
 to `0`; room `after` is omitted on the first page. Both lists default to 20
@@ -54,7 +57,7 @@ after issuing a synthetic priority ticket (201):
     "id": "20000000-0000-4000-8000-000000000011",
     "queue": "PRIORITY",
     "clinicDate": "2026-12-04",
-    "number": 1,
+    "number": 2000,
     "status": "waiting",
     "changedAt": "2026-12-04T04:00:00Z"
   },

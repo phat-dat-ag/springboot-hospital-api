@@ -17,6 +17,7 @@ public final class HospitalOpenApiDocumentation {
         PatientOpenApi.document(documentation);
         ClinicalOpenApi.document(documentation);
         IntakeOpenApi.document(documentation);
+        ReceptionSchedulingOpenApi.document(documentation);
         RoomCareOpenApi.document(documentation);
         AncillaryOpenApi.document(documentation);
         OutpatientClinicalOpenApi.document(documentation);

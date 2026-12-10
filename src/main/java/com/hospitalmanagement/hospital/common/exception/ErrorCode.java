@@ -17,6 +17,8 @@ public enum ErrorCode {
             HttpStatus.CONFLICT,
             "Medical record number is already registered"
     ),
+    PATIENT_CCCD_CONFLICT(HttpStatus.CONFLICT, "CCCD is already registered to a patient"),
+    PATIENT_BHYT_CONFLICT(HttpStatus.CONFLICT, "BHYT is already registered to a patient"),
     CONTACT_DETAILS_REQUIRED(
             HttpStatus.BAD_REQUEST,
             "Each contact requires a nonblank phone, email or address"
@@ -85,6 +87,11 @@ public enum ErrorCode {
     ANCILLARY_RESULTS_PENDING(HttpStatus.CONFLICT, "Resolve the listed ancillary orders first"),
     OUTPATIENT_ROOM_BUSY(HttpStatus.CONFLICT, "The room is already serving a ticket"),
     OUTPATIENT_RECEPTION_BUSY(HttpStatus.CONFLICT, "Finish the current reception service first"),
+    OUTPATIENT_RECEPTION_CAPACITY(
+            HttpStatus.CONFLICT, "Reception lane is full for the clinic day"
+    ),
+    OUTPATIENT_SCHEDULE_CONFLICT(HttpStatus.CONFLICT, "That doctor schedule already exists"),
+    OUTPATIENT_SCHEDULING_CODE_CONFLICT(HttpStatus.CONFLICT, "That code is already in use"),
     OUTPATIENT_ROOM_STATE(HttpStatus.CONFLICT, "The room state has changed; refresh the visit"),
     OUTPATIENT_REQUEST_CONFLICT(HttpStatus.CONFLICT, "Request conflicts with its original use"),
     OUTPATIENT_TICKET_STATE(HttpStatus.CONFLICT, "Ticket is not eligible for this action"),

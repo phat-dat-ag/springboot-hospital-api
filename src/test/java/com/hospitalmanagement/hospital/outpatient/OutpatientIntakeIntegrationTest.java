@@ -175,8 +175,8 @@ class OutpatientIntakeIntegrationTest {
         String staff = bearer(3, UUID.randomUUID());
         String otherStaff = bearer(3, UUID.randomUUID());
 
-        assertThat(issue("NON_BHYT", staff).get("number").asLong()).isEqualTo(1);
-        assertThat(issue("PRIORITY", staff).get("number").asLong()).isEqualTo(1);
+        assertThat(issue("NON_BHYT", staff).get("number").asLong()).isEqualTo(3000);
+        assertThat(issue("PRIORITY", staff).get("number").asLong()).isEqualTo(2000);
 
         String first = ticketRequest("BHYT", UUID.randomUUID());
         String second = ticketRequest("BHYT", UUID.randomUUID());
@@ -189,7 +189,7 @@ class OutpatientIntakeIntegrationTest {
                 results.stream()
                         .map(this::data)
                         .map(ticket -> ticket.get("number").asLong())
-        ).containsExactlyInAnyOrder(1L, 2L);
+        ).containsExactlyInAnyOrder(1000L, 1001L);
 
         String firstCall = ticketRequest("BHYT", UUID.randomUUID());
         String secondCall = ticketRequest("BHYT", UUID.randomUUID());
@@ -220,7 +220,47 @@ class OutpatientIntakeIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].clinicDate").value("2034-01-02"))
                 .andExpect(jsonPath("$.data.items[0].patientId").doesNotExist())
-                .andExpect(jsonPath("$.data.nextCursor").value(1));
+                .andExpect(jsonPath("$.data.nextCursor").value(1000));
+        mvc.perform(get(TICKETS).header("Authorization", staff).param("queue", "BHYT")
+                        .param("after", "1000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].number").value(1001));
+    }
+
+    @Test
+    void rejectsRangeExhaustionAndReplaysLastTicket() throws Exception {
+        clinicInstant("2037-01-01T08:00:00Z");
+
+        String staff = bearer(3, UUID.randomUUID());
+        String lane = "NON_BHYT";
+
+        var seed = issue(lane, staff);
+
+        jdbc.update("""
+                UPDATE outpatient_queue_counters SET last_reception_display_number = 3998
+                WHERE reception_queue = 'non_bhyt' AND clinic_date = CAST(? AS date)
+                """, seed.get("clinicDate").asText()
+        );
+
+        String last = ticketRequest(lane, UUID.randomUUID());
+
+        var results = race(
+                () -> send(TICKETS, staff, last).andReturn(),
+                () -> send(TICKETS, staff, last).andReturn()
+        );
+
+        assertThat(results.stream().map(result -> result.getResponse().getStatus()))
+                .containsExactlyInAnyOrder(200, 201);
+
+        for (var result : results) {
+            assertThat(data(result).path("number").asInt()).isEqualTo(3999);
+        }
+
+        send(TICKETS, staff, ticketRequest(lane, UUID.randomUUID()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTPATIENT_RECEPTION_CAPACITY"));
+        send(TICKETS, staff, last).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.number").value(3999));
     }
 
     @Test

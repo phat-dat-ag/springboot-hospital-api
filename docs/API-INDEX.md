@@ -74,6 +74,9 @@ one room at a time. Final settlement, refunds and pharmacy sales are planned
 for later phases. See the
 [workflow overview](OUTPATIENT-WORKFLOW.md) for transitions and dependencies.
 
+Phase 4.2 adds [reception patient identification, lane numbering, and doctor
+scheduling](API14-RECEPTION-IDENTITY-AND-SCHEDULING.md).
+
 ## Legacy one-room compatibility
 
 Existing clients can use the [legacy visit walkthrough](OUTPATIENT-WORKFLOW.md#walk-through-a-synthetic-visit).

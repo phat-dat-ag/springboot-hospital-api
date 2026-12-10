@@ -82,6 +82,23 @@ class OpenApiDocumentationTest {
     private ObjectMapper objectMapper;
 
     @Test
+    void phase42DocumentsIdentityAndRosterRoutes() throws Exception {
+        String paths = "$.paths['/api/v1/hospital";
+        String reception = paths + "/outpatient/reception/tickets/{ticketId}";
+        String assignments = paths + "/outpatient/scheduling/assignments";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(reception + "/patient-lookup'].post.responses.200").exists())
+                .andExpect(jsonPath(reception + "/patient'].post.responses.201").exists())
+                .andExpect(jsonPath(paths + "/patients/{patientId}/identifiers']"
+                        + ".patch.responses.409").exists())
+                .andExpect(jsonPath(assignments + "'].get.responses.200").exists())
+                .andExpect(jsonPath(assignments + "'].post.responses.409").exists())
+                .andExpect(jsonPath(assignments + "/{assignmentId}'].put.responses.200").exists());
+    }
+
+    @Test
     void patientRegistrationDocumentsCreatedConflictAndLowercaseEnums() throws Exception {
         String operation = "$.paths['/api/v1/hospital/patients'].post";
         String request = "$.components.schemas.RegisterPatientRequest.properties";

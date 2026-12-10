@@ -1,10 +1,13 @@
 package com.hospitalmanagement.hospital.outpatient.intake;
 
+import com.hospitalmanagement.hospital.common.exception.BusinessException;
+import com.hospitalmanagement.hospital.common.exception.ErrorCode;
 import com.hospitalmanagement.hospital.outpatient.OutpatientTicketRepository;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.ReceptionQueue;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Ticket;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -21,7 +24,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ReceptionQueueStore {
     private static final String TICKET_QUERY = """
-            SELECT t.id, c.reception_queue, c.clinic_date, t.ticket_number, t.status, t.changed_at,
+            SELECT t.id, c.reception_queue, c.clinic_date, t.status, t.changed_at,
+                   coalesce(t.reception_display_number, t.ticket_number) AS display_number,
                    t.visit_id, t.changed_by_user_id, t.reason
             FROM outpatient_tickets t
             JOIN outpatient_queue_counters c ON c.id = t.counter_id
@@ -54,24 +58,41 @@ public class ReceptionQueueStore {
     }
 
     public void issue(UUID id, ReceptionQueue queue, LocalDate date, UUID actor) {
-        jdbc.sql("""
-                        SELECT id FROM issue_outpatient_ticket(
-                            :id, :date, :queue, NULL, NULL, NULL, :actor
-                        )
-                        """)
-                .param("id", id)
-                .param("date", date)
-                .param("queue", queue.databaseValue())
-                .param("actor", actor)
-                .query(UUID.class)
-                .single();
+        try {
+            jdbc.sql("""
+                            SELECT id FROM issue_outpatient_ticket(
+                                :id, :date, :queue, NULL, NULL, NULL, :actor
+                            )
+                            """)
+                    .param("id", id)
+                    .param("date", date)
+                    .param("queue", queue.databaseValue())
+                    .param("actor", actor)
+                    .query(UUID.class)
+                    .single();
+        } catch (DataAccessException failure) {
+            if (failure.getMostSpecificCause() instanceof SQLException sql
+                    && "P0422".equals(sql.getSQLState())
+            ) {
+                throw new BusinessException(ErrorCode.OUTPATIENT_RECEPTION_CAPACITY);
+            }
+
+            throw failure;
+        }
     }
 
     public List<Ticket> list(ReceptionQueue queue, LocalDate date, long after, int limit) {
         return jdbc.sql(TICKET_QUERY + """
                         AND c.reception_queue = :queue AND c.clinic_date = :date
                         AND t.status IN ('waiting', 'serving', 'missed')
-                        AND t.ticket_number > :after
+                        AND t.ticket_number > coalesce((
+                            SELECT cursor_ticket.ticket_number
+                            FROM outpatient_tickets cursor_ticket
+                            WHERE cursor_ticket.counter_id = t.counter_id
+                              AND cursor_ticket.room_id IS NULL
+                              AND coalesce(cursor_ticket.reception_display_number,
+                                           cursor_ticket.ticket_number) = :after
+                        ), :after)
                         ORDER BY t.ticket_number LIMIT :limit
                         """)
                 .param("queue", queue.databaseValue())
@@ -153,7 +174,7 @@ public class ReceptionQueueStore {
                 row.getObject("id", UUID.class),
                 ReceptionQueue.valueOf(row.getString("reception_queue").toUpperCase(Locale.ROOT)),
                 row.getObject("clinic_date", LocalDate.class),
-                row.getLong("ticket_number"),
+                row.getLong("display_number"),
                 row.getString("status"),
                 row.getObject("changed_at", OffsetDateTime.class).toInstant()
         );

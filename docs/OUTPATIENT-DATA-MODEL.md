@@ -66,6 +66,9 @@ Amounts are whole VND in `bigint` columns. Aggregations use exact PostgreSQL num
 | V18 | Add revocable physical-room operator grants, physician assignment events, and room call replay records. Enforce one serving ticket per physical room. Existing ticket and encounter identifiers are preserved. |
 | V19 | Add tariff snapshots, order replay keys, approved patient-pay amounts, active service grants, performed work, and result drafts. Bind posted ancillary charges to the performed order and its approved price split. Preserve older rows and verified revisions. |
 | V20 | Add managed prescription request provenance, draft revisions, item medication snapshots, and immutable finalization request and reviewed evidence. Permit editing only unsigned draft items. The responsible physician signs the distinct overall conclusion, independently of the room resolver. |
+| V21 | Add separately unique nullable CCCD and BHYT fields. Use the existing MRN as the stable hospital-issued patient number. |
+| V22 | Store reception display numbers alongside the existing queue sequence, preserving historical numbers and room queue behavior. |
+| V23 | Add outpatient departments, room membership, doctor affiliations, shift labels, and planned date/shift/room assignments. |
 
 ## Phase 1 transactional guarantees
 

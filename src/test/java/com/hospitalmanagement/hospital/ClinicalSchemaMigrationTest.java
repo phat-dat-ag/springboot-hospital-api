@@ -46,7 +46,9 @@ class ClinicalSchemaMigrationTest {
             "outpatient_examination_payment_items", "outpatient_reception_calls",
             "outpatient_room_operator_assignments", "outpatient_room_doctor_events",
             "outpatient_room_calls", "ancillary_staff_assignments",
-            "ancillary_performances", "ancillary_result_drafts"
+            "ancillary_performances", "ancillary_result_drafts",
+            "outpatient_departments", "outpatient_doctor_departments",
+            "outpatient_shifts", "outpatient_doctor_schedules"
     );
 
     private static Flyway flyway;
@@ -65,7 +67,7 @@ class ClinicalSchemaMigrationTest {
                     .isZero();
         }
 
-        flyway = Flyway.configure()
+        var configuration = Flyway.configure()
                 .dataSource(
                         requiredEnvironment("CLINICAL_TEST_JDBC_URL"),
                         requiredEnvironment("CLINICAL_TEST_DB_USER"),
@@ -74,10 +76,24 @@ class ClinicalSchemaMigrationTest {
                 .locations("classpath:db/migration")
                 .defaultSchema("public")
                 .cleanDisabled(true)
-                .baselineOnMigrate(false)
-                .load();
+                .baselineOnMigrate(false);
 
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
+        assertThat(configuration.target("20").load().migrate().migrationsExecuted).isEqualTo(20);
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    INSERT INTO patients(medical_record_number, given_name)
+                    VALUES ('UPGRADE-1', 'Synthetic'), ('UPGRADE-2', 'Synthetic');
+                    INSERT INTO outpatient_queue_counters(clinic_date, reception_queue, last_number)
+                    VALUES ('2039-01-01', 'bhyt', 999);
+                    SELECT issue_outpatient_ticket(
+                        '42000000-0000-0000-0000-000000000001', '2039-01-01', 'bhyt',
+                        NULL, NULL, NULL, '42000000-0000-0000-0000-000000000002'
+                    )
+                    """);
+        }
+
+        flyway = configuration.target("latest").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
     }
 
     @Test
@@ -106,7 +122,8 @@ class ClinicalSchemaMigrationTest {
             expectedOwners.removeAll(Set.of(
                     "patients", "doctors", "specialties", "diagnosis_codes",
                     "lab_test_categories", "medication_categories",
-                    "outpatient_rooms", "examination_rates", "outpatient_cashier_assignments"
+                    "examination_rates", "outpatient_cashier_assignments",
+                    "outpatient_departments", "outpatient_shifts"
             ));
             assertThat(foreignKeyOwners).isEqualTo(expectedOwners);
 
@@ -118,6 +135,34 @@ class ClinicalSchemaMigrationTest {
                                 SELECT oid FROM pg_class
                                 WHERE relnamespace = 'public'::regnamespace))
                     """)).isEmpty();
+        }
+    }
+
+    @Test
+    void preservesHistoricalPatientAndTicketNumbersOnUpgrade() throws SQLException {
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            assertThat(strings(statement, """
+                    SELECT medical_record_number FROM patients
+                    WHERE medical_record_number LIKE 'UPGRADE-%'
+                      AND citizen_id_number IS NULL AND health_insurance_number IS NULL
+                    """)).containsExactlyInAnyOrder("UPGRADE-1", "UPGRADE-2");
+
+            assertThat(strings(statement, """
+                    SELECT ticket_number::text FROM outpatient_tickets
+                    WHERE id = '42000000-0000-0000-0000-000000000001'
+                      AND reception_display_number IS NULL
+                    """)).containsExactly("1000");
+
+            connection.setAutoCommit(false);
+            try {
+                assertThat(strings(statement, """
+                        SELECT reception_display_number::text FROM issue_outpatient_ticket(
+                            gen_random_uuid(), '2039-01-01', 'bhyt', NULL, NULL, NULL, gen_random_uuid()
+                        )
+                        """)).containsExactly("1001");
+            } finally {
+                connection.rollback();
+            }
         }
     }
 
