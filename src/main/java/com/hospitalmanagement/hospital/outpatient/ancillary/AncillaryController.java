@@ -11,6 +11,8 @@ import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Cancel
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CashierView;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CatalogService;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CreateOrder;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Deposit;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.DepositRequest;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Draft;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.EnterResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.Results;
@@ -177,6 +179,24 @@ public class AncillaryController extends BaseController {
     ) {
         UUID actor = EncounterAccess.actorId(authentication);
         return write(ancillaryCashierService.approve(visitId, actor, key, request));
+    }
+
+    @PostMapping("/visits/{visitId}/ancillary-deposits")
+    public ResponseEntity<@NonNull APIResponse<Deposit>> deposit(
+            @PathVariable
+            UUID visitId,
+
+            @Valid
+            @RequestBody
+            DepositRequest request,
+
+            JwtAuthenticationToken authentication
+    ) {
+        return write(ancillaryCashierService.deposit(
+                visitId,
+                EncounterAccess.actorId(authentication),
+                request
+        ));
     }
 
     @GetMapping("/ancillary/services/{serviceId}/worklist")

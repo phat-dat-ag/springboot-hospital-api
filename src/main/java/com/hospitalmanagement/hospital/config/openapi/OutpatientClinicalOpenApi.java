@@ -23,6 +23,26 @@ final class OutpatientClinicalOpenApi {
     public static void document(OperationDocumentation api) {
         api.describe(
                 GET,
+                VISIT + "/settlement-review",
+                "Review cashier settlement, original allocations and closure blockers",
+                response(200, "Current settlement breakdown or committed outcome"), BAD_REQUEST,
+                response(403, "Active cashier assignment required"),
+                response(404, "Paid managed visit unavailable")
+        );
+
+        api.describe(
+                POST,
+                VISIT + "/settlement",
+                "Confirm the reviewed cashier settlement",
+                response(200, "Exact committed settlement replayed"),
+                response(201, "Settlement and any balancing movement posted"), BAD_REQUEST,
+                response(403, "Active cashier assignment required"),
+                response(404, "Paid managed visit unavailable"),
+                response(409, "Settlement blocked, stale, or already posted")
+        );
+
+        api.describe(
+                GET,
                 OUTPATIENT + "/medications",
                 "Search active medications as DOCTOR",
                 response(200, "Medication identities and current catalog display fields"), BAD_REQUEST,
@@ -97,7 +117,7 @@ final class OutpatientClinicalOpenApi {
         api.describe(
                 POST,
                 VISIT + "/finalization",
-                "Sign the reviewed visit as the responsible physician",
+                "Sign the reviewed visit as the doctor of its latest completed room",
                 response(200, "Committed finalization replayed"), response(201, "Visit clinically finalized"),
                 BAD_REQUEST, response(404, "Paid visit outside scope"),
                 response(409, "Unresolved work, stale review or conflicting finalization"),

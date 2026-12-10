@@ -90,8 +90,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
 
         complete(second, secondDoctor);
 
-        assertThat(id(review(visit, registrar), "responsibleEncounterId")).isEqualTo(first);
-        assertThat(id(review(visit, registrar), "responsibleEncounterId")).isNotEqualTo(second);
+        assertThat(id(review(visit, registrar), "responsibleEncounterId")).isEqualTo(second);
         open(paid, firstRoom, operator, firstDoctor);
         send(put(prescriptions(first) + "/" + draft), firstDoctor.actor(), Map.of(
                 "expectedRevision", 1, "items", List.of(item(medication, 7))
@@ -182,7 +181,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
     }
 
     @Test
-    void preservesLastSkipAndAllowsTheAssignedPhysicianToSign() throws Exception {
+    void preservesLastSkipAndKeepsTheLatestCompletedRoomPhysicianResponsible() throws Exception {
         Actor registrar = actor(3);
         Actor operator = actor(3);
         Doctor examined = doctor();
@@ -193,34 +192,36 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
         JsonNode paid = pay(registrar, cashier(), issueAndCall(registrar, "PRIORITY"),
                 List.of(firstRoom, lastRoom), "SERVICE");
         UUID visit = id(paid, "id");
-        complete(open(paid, firstRoom, operator, examined), examined);
+        UUID first = open(paid, firstRoom, operator, examined);
+        complete(first, examined);
         UUID last = id(roomFrom(paid, lastRoom), "encounterId");
         get(visitPath(visit) + "/finalization-review", operator)
-                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("RESPONSIBLE_DOCTOR_UNASSIGNED")));
+                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("ROOM_UNRESOLVED")));
 
         assign(visit, last, operator, closing);
-        Map<String, ?> beforeSkip = decision(review(visit, closing.actor()));
+        Map<String, ?> beforeSkip = decision(review(visit, examined.actor()));
         assertThat(race(
-                () -> post(visitPath(visit) + "/finalization", closing.actor(), beforeSkip)
+                () -> post(visitPath(visit) + "/finalization", examined.actor(), beforeSkip)
                         .andReturn().getResponse().getStatus(),
                 () -> post(ROOM_CARE + last + "/skip", operator,
                         Map.of("reason", "Synthetic patient requested skip"))
                         .andReturn().getResponse().getStatus()
         )).containsExactly(409, 200);
 
-        JsonNode review = review(visit, closing.actor());
-        assertThat(id(review, "responsibleEncounterId")).isEqualTo(last);
+        JsonNode review = review(visit, examined.actor());
+        assertThat(id(review, "responsibleEncounterId")).isEqualTo(first);
         Map<String, ?> decision = decision(review);
         post(visitPath(visit) + "/finalization", operator, decision).andExpect(status().isForbidden());
-        post(visitPath(visit) + "/finalization", closing.actor(), decision).andExpect(status().isCreated());
+        post(visitPath(visit) + "/finalization", closing.actor(), decision).andExpect(status().isForbidden());
+        post(visitPath(visit) + "/finalization", examined.actor(), decision).andExpect(status().isCreated());
 
-        JsonNode history = data(get(visitPath(visit) + "/finalization", closing.actor())
+        JsonNode history = data(get(visitPath(visit) + "/finalization", examined.actor())
                 .andExpect(status().isOk()));
         JsonNode skipped = history.get("evidence").get("rooms").valueStream()
                 .filter(room -> last.equals(id(room, "encounterId"))).findFirst().orElseThrow();
         assertThat(skipped.get("skipReason").asString()).isEqualTo("Synthetic patient requested skip");
         assertThat(id(skipped, "resolvedBy")).isEqualTo(operator.id());
-        assertThat(id(history, "signedBy")).isEqualTo(closing.actor().id());
+        assertThat(id(history, "signedBy")).isEqualTo(examined.actor().id());
         assertMovements(visit, "examination_payment");
     }
 
@@ -308,7 +309,7 @@ class OutpatientFinalizationIntegrationTest extends ManagedOutpatientApiFixture 
 
         get(visitPath(visit) + "/finalization-review", registrar)
                 .andExpect(jsonPath("$.data.blockers[*].code", hasItem("NO_COMPLETED_ROOM")))
-                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("RESPONSIBLE_DOCTOR_UNASSIGNED")))
+                .andExpect(jsonPath("$.data.blockers[*].code", hasItem("RESPONSIBLE_ROOM_UNDETERMINED")))
                 .andExpect(jsonPath("$.data.reviewToken").doesNotExist());
         assertMovements(visit, "examination_payment");
     }

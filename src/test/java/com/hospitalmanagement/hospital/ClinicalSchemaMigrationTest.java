@@ -49,7 +49,8 @@ class ClinicalSchemaMigrationTest {
             "ancillary_performances", "ancillary_result_drafts",
             "outpatient_departments", "outpatient_doctor_departments",
             "outpatient_shifts", "outpatient_doctor_schedules",
-            "outpatient_room_awaited_orders", "clinical_conclusion_templates"
+            "outpatient_room_awaited_orders", "clinical_conclusion_templates",
+            "ancillary_tariffs", "outpatient_administrative_closures"
     );
 
     private static Flyway flyway;
@@ -113,8 +114,79 @@ class ClinicalSchemaMigrationTest {
                     """);
         }
 
+        assertThat(configuration.target("25").load().migrate().migrationsExecuted).isEqualTo(2);
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            seedHistoricallySettledVisit(statement);
+        }
+
         flyway = configuration.target("latest").load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+    }
+
+    private static void seedHistoricallySettledVisit(Statement statement) throws SQLException {
+        statement.execute("""
+                DO $$
+                DECLARE
+                    actor uuid;
+                    patient uuid;
+                    doctor uuid;
+                    room uuid;
+                    rate uuid;
+                    visit uuid;
+                    encounter uuid;
+                    payment uuid;
+                BEGIN
+                    SELECT id, patient_id, doctor_id INTO encounter, patient, doctor
+                    FROM medical_encounters WHERE encounter_number = 'UPGRADE-001';
+                    SELECT external_user_id INTO actor FROM doctors WHERE id = doctor;
+                    INSERT INTO outpatient_rooms(code, name) VALUES ('PHASE5-UPGRADE', 'Synthetic')
+                        RETURNING id INTO room;
+                    INSERT INTO examination_rates(payment_category, effective_dates,
+                        unit_price_vnd, recorded_by_user_id)
+                    VALUES ('service', daterange('2032-03-01', '2032-03-02'), 44000, actor)
+                        RETURNING id INTO rate;
+                    INSERT INTO outpatient_visits(patient_id, payment_category, registration_date,
+                        registered_by_user_id) VALUES (patient, 'service', '2032-03-01', actor)
+                        RETURNING id INTO visit;
+                    INSERT INTO medical_encounters(encounter_number, patient_id, doctor_id, visit_id,
+                        room_id, payment_category, examination_rate_id, examination_price_vnd)
+                    VALUES ('PHASE5-UPGRADE', patient, doctor, visit, room, 'service', rate, 44000)
+                        RETURNING id INTO encounter;
+                    INSERT INTO outpatient_money_movements(visit_id, kind, amount_vnd,
+                        actor_user_id, request_key)
+                    VALUES (visit, 'examination_payment', 44000, actor, 'phase5-upgrade-exam')
+                        RETURNING id INTO payment;
+                    INSERT INTO outpatient_examination_payment_items VALUES (encounter, visit, payment);
+                    UPDATE medical_encounters SET status = 'completed', started_at = now(),
+                        ended_at = now(), clinical_conclusion = 'Stored room conclusion',
+                        resolved_at = now(), resolved_by_user_id = actor WHERE id = encounter;
+                    INSERT INTO outpatient_finalizations(visit_id, closing_encounter_id,
+                        conclusion_encounter_id, finalized_by_user_id, finalized_by_doctor_id,
+                        request_id, review_token, conclusion, evidence)
+                    VALUES (visit, encounter, encounter, actor, doctor, gen_random_uuid(),
+                        repeat('a', 64), 'Stored overall conclusion', '{}'::jsonb);
+                    INSERT INTO outpatient_charges(visit_id, examination_encounter_id,
+                        patient_pay_vnd, bhyt_covered_vnd, actor_user_id, request_key)
+                    VALUES (visit, encounter, 44000, 0, actor, 'phase5-upgrade-charge');
+                    INSERT INTO outpatient_settlements(visit_id, patient_due_vnd, bhyt_covered_vnd,
+                        previously_paid_vnd, cashier_user_id) VALUES (visit, 44000, 0, 44000, actor);
+                END $$;
+                """);
+    }
+
+    @Test
+    void preservesPopulatedVersionTwentyFiveSettlement() throws SQLException {
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            assertThat(strings(statement, """
+                    SELECT f.conclusion FROM outpatient_finalizations f
+                    JOIN outpatient_settlements s ON s.visit_id = f.visit_id
+                    JOIN outpatient_money_movements m ON m.visit_id = f.visit_id
+                    JOIN outpatient_examination_payment_items item ON item.movement_id = m.id
+                    WHERE m.request_key = 'phase5-upgrade-exam' AND m.amount_vnd = 44000
+                        AND s.patient_due_vnd = 44000 AND s.previously_paid_vnd = 44000
+                        AND s.request_id IS NULL
+                    """)).containsExactly("Stored overall conclusion");
+        }
     }
 
     @Test

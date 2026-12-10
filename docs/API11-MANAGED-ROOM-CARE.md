@@ -116,10 +116,11 @@ Skip requires cancellation or resolution of every outstanding order in that
 room. The response identifies pending order UUIDs. See the
 [ancillary order and result rules](API12-MANAGED-ANCILLARY-SERVICES.md#performance-and-result-lifecycle).
 An unsigned prescription draft also blocks completion or skip until the
-authorized room physician signs or discards it. When skipping the last
-unresolved room, use the existing assignment route first if it has no
-physician. Staff can record the skip, and the assigned physician can review
-the completed clinical evidence and sign the overall conclusion afterward.
+authorized room physician signs or discards it. A skip before room care makes
+the original examination allocation refundable during
+[cashier settlement](API15-CASHIER-SETTLEMENT.md). A later skip preserves the
+completed room doctor's signing responsibility. A skip after care began
+retains the examination fee.
 [Prescriptions and finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md)
 
 ### Pause for results and resume

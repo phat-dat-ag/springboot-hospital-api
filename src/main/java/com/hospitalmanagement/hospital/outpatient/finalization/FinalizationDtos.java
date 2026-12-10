@@ -132,8 +132,13 @@ public final class FinalizationDtos {
     public record Blocker(
             String code,
 
-            UUID resourceId
+            UUID resourceId,
+
+            String action
     ) {
+        public Blocker(String code, UUID resourceId) {
+            this(code, resourceId, null);
+        }
     }
 
     public record Review(

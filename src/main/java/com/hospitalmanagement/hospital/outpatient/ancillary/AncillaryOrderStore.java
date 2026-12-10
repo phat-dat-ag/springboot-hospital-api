@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +28,8 @@ public class AncillaryOrderStore {
                    o.performer_user_id, o.ordered_at, o.resolved_at, v.payment_category,
                    e.patient_id, s.id AS service_id, s.code, s.name, s.service_kind,
                    coverage.authorization_id, coverage.patient_pay_vnd, work.performed_at,
-                   draft.draft_id
+                   draft.draft_id, o.tariff_id, tariff.bhyt_coverage_basis_points,
+                   tariff.coverage_reference AS tariff_coverage_reference
             FROM ancillary_orders o
             JOIN ancillary_services s ON s.id = o.service_id
             JOIN outpatient_visits v ON v.id = o.visit_id
@@ -36,33 +38,41 @@ public class AncillaryOrderStore {
             LEFT JOIN ancillary_authorization_orders coverage ON coverage.order_id = o.id
             LEFT JOIN ancillary_performances work ON work.order_id = o.id
             LEFT JOIN ancillary_result_drafts draft ON draft.order_id = o.id
+            LEFT JOIN ancillary_tariffs tariff ON tariff.id = o.tariff_id
             WHERE o.order_request_key IS NOT NULL
             """;
 
     private final JdbcClient jdbc;
 
-    public List<CatalogService> catalog(UUID after, int limit) {
-        return jdbc.sql("""
-                        SELECT id, code, name, service_kind, price_vnd,
-                               estimated_bhyt_patient_pay_vnd
-                        FROM ancillary_services WHERE is_active AND price_vnd IS NOT NULL
-                            AND (CAST(:after AS uuid) IS NULL OR id > :after)
-                        ORDER BY id LIMIT :limit
+    private static final String PRICED_SERVICES = """
+            SELECT s.id, s.code, s.name, s.service_kind, coalesce(t.price_vnd, s.price_vnd) AS price_vnd,
+                   CASE WHEN t.id IS NULL THEN s.estimated_bhyt_patient_pay_vnd
+                        ELSE ancillary_bhyt_patient_share(t.price_vnd, t.bhyt_coverage_basis_points)
+                   END AS estimated_bhyt_patient_pay_vnd,
+                   t.id AS tariff_id, t.bhyt_coverage_basis_points,
+                   t.coverage_reference AS tariff_coverage_reference
+            FROM ancillary_services s
+            LEFT JOIN ancillary_tariffs t ON t.service_id = s.id AND t.effective_dates @> CAST(:date AS date)
+            WHERE s.is_active AND (t.id IS NOT NULL OR (s.price_vnd IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM ancillary_tariffs configured WHERE configured.service_id = s.id
+            )))
+            """;
+
+    public List<CatalogService> catalog(UUID after, int limit, LocalDate date) {
+        return jdbc.sql(PRICED_SERVICES + """
+                        AND (CAST(:after AS uuid) IS NULL OR s.id > :after)
+                        ORDER BY s.id LIMIT :limit
                         """)
+                .param("date", date)
                 .param("after", after)
                 .param("limit", limit)
                 .query((row, index) -> catalogService(row))
                 .list();
     }
 
-    public Optional<CatalogService> findService(UUID id) {
-        return jdbc.sql("""
-                        SELECT id, code, name, service_kind, price_vnd,
-                               estimated_bhyt_patient_pay_vnd
-                        FROM ancillary_services
-                        WHERE id = :id AND is_active AND price_vnd IS NOT NULL
-                        FOR SHARE
-                        """)
+    public Optional<CatalogService> findService(UUID id, LocalDate date) {
+        return jdbc.sql(PRICED_SERVICES + " AND s.id = :id FOR SHARE OF s")
+                .param("date", date)
                 .param("id", id)
                 .query((row, index) -> catalogService(row))
                 .optional();
@@ -142,16 +152,17 @@ public class AncillaryOrderStore {
             String key,
             CreateOrder request,
             CatalogService service,
-            Long estimate
+            Long estimate,
+            LocalDate pricedOn
     ) {
         return jdbc.sql("""
                         INSERT INTO ancillary_orders (
                             visit_id, ordering_encounter_id, ordering_doctor_id, ordered_by_user_id,
                             service_id, is_required, order_request_key, clinical_request, price_vnd,
-                            estimated_patient_pay_vnd
+                            estimated_patient_pay_vnd, tariff_id, priced_on
                         ) VALUES (
                             :visit, :encounter, :doctor, :actor, :service, :required, :key,
-                            :clinical, :price, :estimate
+                            :clinical, :price, :estimate, :tariff, :date
                         ) RETURNING id
                         """)
                 .param("visit", visit)
@@ -164,6 +175,8 @@ public class AncillaryOrderStore {
                 .param("clinical", request.clinicalRequest())
                 .param("price", service.priceVnd())
                 .param("estimate", estimate)
+                .param("tariff", service.tariffId())
+                .param("date", service.tariffId() == null ? null : pricedOn)
                 .query(UUID.class)
                 .single();
     }
@@ -249,7 +262,10 @@ public class AncillaryOrderStore {
                 row.getString("name"),
                 row.getString("service_kind"),
                 row.getLong("price_vnd"),
-                row.getObject("estimated_bhyt_patient_pay_vnd", Long.class)
+                row.getObject("estimated_bhyt_patient_pay_vnd", Long.class),
+                row.getObject("tariff_id", UUID.class),
+                row.getObject("bhyt_coverage_basis_points", Integer.class),
+                row.getString("tariff_coverage_reference")
         );
     }
 
@@ -265,7 +281,10 @@ public class AncillaryOrderStore {
                 row.getString("name"),
                 row.getString("service_kind"),
                 price,
-                null
+                null,
+                row.getObject("tariff_id", UUID.class),
+                row.getObject("bhyt_coverage_basis_points", Integer.class),
+                row.getString("tariff_coverage_reference")
         );
         Order order = new Order(
                 row.getObject("id", UUID.class),
@@ -313,10 +332,10 @@ public class AncillaryOrderStore {
     }
 
     public record OrderState(
-        WorkItem item,
-        UUID patientId,
-        UUID performerId,
-        String category
+            WorkItem item,
+            UUID patientId,
+            UUID performerId,
+            String category
     ) {
         public Order order() {
             return item.order();

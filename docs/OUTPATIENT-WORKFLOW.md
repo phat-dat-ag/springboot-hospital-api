@@ -36,10 +36,13 @@ and [development guide](DEVELOPMENT.md).
 7. If the room needs a prescription, the assigned physician drafts and signs
    it while care is in progress. Drafts must be signed or discarded before
    the room completes or is skipped.
-8. Complete or validly skip each room. Once all rooms resolve, the physician
-   assigned to the last resolved room reviews and signs the distinct overall
-   conclusion. Managed one-room visits use the same routes. See the
-   [Phase 4 guide](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md).
+8. Complete or validly skip each room and resolve every ancillary order. The
+   doctor of the latest completed room signs the overall conclusion. See the
+   [finalization guide](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md).
+9. The assigned cashier reviews the ledger and settles the balance. If all
+   rooms were skipped before care, the cashier closes the visit
+   administratively and settles the refund. See the
+   [settlement guide](API15-CASHIER-SETTLEMENT.md).
 
 The [Phase 1 API guide](API10-MANAGED-OUTPATIENT-INTAKE.md) has exact routes,
 roles, statuses, errors and a synthetic request sequence.

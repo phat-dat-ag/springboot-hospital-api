@@ -68,11 +68,11 @@ first. There is no general promise that a timed-out POST can be sent with a new 
 | 4. Chart in the selected room. Sign any room prescriptions and verify required ancillary results. | [Charting](API7-CLINICAL-DOCUMENTATION.md), [diagnosis and conclusion](API8-ENCOUNTER-DIAGNOSES.md), [prescriptions](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md#room-prescriptions), [ancillary workflow](API12-MANAGED-ANCILLARY-SERVICES.md#synthetic-two-room-example) |
 | 5. Complete or record a patient-requested skip for each room. | [Room outcomes](API11-MANAGED-ROOM-CARE.md#assignment-and-room-status-routes) |
 | 6. Review the signed prescriptions, room outcomes and verified results. Have the responsible physician sign and read the overall conclusion. | [Room prescriptions and visit finalization](API13-MANAGED-PRESCRIPTIONS-AND-FINALIZATION.md) |
+| 7. Review and settle the balance. Use administrative closure if all rooms were skipped before care. | [Cashier settlement](API15-CASHIER-SETTLEMENT.md) |
 
 Managed visits use this workflow for one or several rooms. Prescribe while the
 room is in progress, and resolve drafts before closing it. Completion closes
-one room at a time. Final settlement, refunds and pharmacy sales are planned
-for later phases. See the
+one room at a time. Pharmacy sales follow in a later phase. See the
 [workflow overview](OUTPATIENT-WORKFLOW.md) for transitions and dependencies.
 
 Phase 4.2 adds [reception patient identification, lane numbering, and doctor

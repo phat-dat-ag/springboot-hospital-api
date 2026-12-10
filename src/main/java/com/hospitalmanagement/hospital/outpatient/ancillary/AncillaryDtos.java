@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -20,11 +21,22 @@ public final class AncillaryDtos {
 
     public record CatalogService(
             UUID id,
+
             String code,
+
             String name,
+
             String kind,
+
             long priceVnd,
-            Long estimatedBhytPatientPayVnd
+
+            Long estimatedBhytPatientPayVnd,
+
+            UUID tariffId,
+
+            Integer bhytCoverageBasisPoints,
+
+            String tariffCoverageReference
     ) {
     }
 
@@ -85,7 +97,12 @@ public final class AncillaryDtos {
             @PositiveOrZero
             Long receivedVnd,
             @Size(max = 50)
-            Map<UUID, @NotNull @Valid Coverage> coverage
+            Map<UUID, @NotNull @Valid Coverage> coverage,
+
+            @Size(max = 500)
+            String cashierExplanation,
+
+            Boolean deferToSettlement
     ) {
     }
 
@@ -98,23 +115,78 @@ public final class AncillaryDtos {
 
     public record Authorization(
             UUID id,
+
             UUID visitId,
+
             UUID cashierId,
+
             String decision,
+
             UUID paymentId,
+
             Long receivedVnd,
+
             Instant authorizedAt,
-            List<ApprovedOrder> orders
+
+            List<ApprovedOrder> orders,
+
+            String cashierExplanation,
+
+            boolean deferToSettlement
+    ) {
+    }
+
+    public record DepositRequest(
+            @NotNull
+            UUID requestId,
+
+            @NotNull
+            @PositiveOrZero
+            Long expectedRevision,
+
+            @NotNull
+            @Positive
+            Long receivedVnd,
+
+            @NotBlank
+            @Size(max = 500)
+            String reason
+    ) {
+    }
+
+    public record Deposit(
+            UUID id,
+
+            UUID visitId,
+
+            UUID cashierId,
+
+            long receivedVnd,
+
+            String kind,
+
+            String reason,
+
+            Instant postedAt
     ) {
     }
 
     public record Balance(
             BigDecimal examinationFeesVnd,
+
             BigDecimal depositsVnd,
+
             BigDecimal topUpsVnd,
+
             BigDecimal committedNotPerformedVnd,
+
             BigDecimal performedPatientPayVnd,
-            BigDecimal availableVnd
+
+            BigDecimal availableVnd,
+
+            BigDecimal knownProposedPatientPayVnd,
+
+            long unknownProposedOrderCount
     ) {
     }
 
