@@ -34,6 +34,11 @@ public class RoomCareStore {
 
     private static final String RESULT_READY = "o.status = 'completed' AND " + VERIFIED_RESULT;
 
+    private static final String ACTIVE_OPERATOR_ASSIGNMENTS = """
+            SELECT id FROM outpatient_room_operator_assignments
+            WHERE staff_user_id = :actor AND ended_at IS NULL
+            """;
+
     private static final String PAID_ROOMS = """
             SELECT e.id AS encounter_id, e.visit_id, e.patient_id, e.doctor_id,
                    e.status AS room_status, e.updated_at, e.started_at, e.resolved_at,
@@ -78,15 +83,20 @@ public class RoomCareStore {
     private final JdbcClient jdbcClient;
 
     public boolean isOperator(UUID room, UUID actor, boolean lock) {
-        return jdbcClient.sql("""
-                        SELECT id FROM outpatient_room_operator_assignments
-                        WHERE room_id = :room AND staff_user_id = :actor AND ended_at IS NULL
-                        """ + (lock ? " FOR SHARE" : ""))
+        return jdbcClient.sql(ACTIVE_OPERATOR_ASSIGNMENTS
+                        + "AND room_id = :room" + (lock ? " FOR SHARE" : ""))
                 .param("room", room)
                 .param("actor", actor)
                 .query(UUID.class)
                 .optional()
                 .isPresent();
+    }
+
+    public boolean hasOperatorAssignment(UUID actor) {
+        return jdbcClient.sql("SELECT EXISTS (" + ACTIVE_OPERATOR_ASSIGNMENTS + ")")
+                .param("actor", actor)
+                .query(Boolean.class)
+                .single();
     }
 
     public boolean canReadAsOperator(UUID visit, UUID actor) {

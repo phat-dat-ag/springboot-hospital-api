@@ -61,6 +61,9 @@ first. There is no general promise that a timed-out POST can be sent with a new 
 
 Paths are relative to `/api/v1/hospital/outpatient`. Use a User-issued bearer.
 
+For the signed-in staff member's workspace eligibility, see
+[`GET /workspace-grants`](API11-MANAGED-ROOM-CARE.md#reception-and-room-queue-routes).
+
 | Screen | Starting request | Next action |
 | --- | --- | --- |
 | Reception | `GET /reception/tickets?queue=NON_BHYT` with a STAFF bearer | Call a ticket, identify the patient, and register the visit. The patient can present their hospital MRN at cashier and pharmacy. [Intake guide](API10-MANAGED-OUTPATIENT-INTAKE.md) |

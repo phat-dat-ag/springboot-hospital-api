@@ -6,6 +6,27 @@ room encounter and ticket UUIDs from the paid intake response. Start with the
 
 ## Reception and room queue routes
 
+For workspace navigation, call `GET /api/v1/hospital/outpatient/workspace-grants`
+with a User-issued STAFF bearer. It takes no inputs and reads only the caller's
+assignments. It returns HTTP 200 and `Cache-Control: no-store` even when all
+three flags are false. Each flag reflects the existence of a corresponding
+room operator, cashier or pharmacy assignment whose `ended_at` is null.
+Use the returned flags for navigation. Workflow endpoints continue to check
+the relevant assignment and resource on each request. This lookup makes no
+changes. Missing or invalid authentication returns 401 and other roles receive
+403.
+
+```json
+{
+  "success": true,
+  "data": {
+    "roomCoordination": true,
+    "cashier": false,
+    "pharmacy": false
+  }
+}
+```
+
 Paths in this table are relative to `/api/v1/hospital/outpatient`. Successful
 body responses use the Hospital envelope and `Cache-Control: no-store`.
 
