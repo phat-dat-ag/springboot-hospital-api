@@ -1,5 +1,6 @@
 package com.hospitalmanagement.hospital.outpatient.room;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.hospitalmanagement.hospital.outpatient.intake.IntakeDtos.Room;
 
 import jakarta.validation.constraints.NotBlank;
@@ -103,7 +104,10 @@ public final class RoomCareDtos {
             Instant updatedAt,
             Instant startedAt,
             Instant resolvedAt,
-            AwaitedResults awaitedResults
+            AwaitedResults awaitedResults,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            String patientName
     ) {
     }
 

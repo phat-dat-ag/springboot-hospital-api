@@ -47,6 +47,12 @@ choose an order. Carry the last `serviceId` as `after` when paging. The
 service grant, performer, and independent verifier rules apply to work
 and results.
 
+Each service worklist row includes `operator.assignedPerformer` and
+`operator.roomDeparted`. The first is relative to the signed-in caller.
+The second lets operators distinguish previously started work from orders
+that now require cancellation by the ordering doctor. The fields occur
+only in the service worklist. Commands recheck permissions and current state.
+
 ## Order and cashier workflow
 
 Create an order with an `Idempotency-Key` and this body:

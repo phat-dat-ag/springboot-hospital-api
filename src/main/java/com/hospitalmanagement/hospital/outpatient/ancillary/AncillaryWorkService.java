@@ -7,6 +7,7 @@ import com.hospitalmanagement.hospital.logging.ApiTrafficLogging;
 import com.hospitalmanagement.hospital.outpatient.OutpatientRequestLocks;
 import com.hospitalmanagement.hospital.outpatient.OutpatientWriteResult;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CatalogService;
+import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.OperatorContext;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.CreateOrder;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.ServiceGrant;
 import com.hospitalmanagement.hospital.outpatient.ancillary.AncillaryDtos.WorkItem;
@@ -164,7 +165,11 @@ class AncillaryWorkService {
                 "ancillary_service_worklist"
         ));
 
-        return rows.stream().map(OrderState::item).toList();
+        return rows.stream().map(row -> new WorkItem(
+                row.order(),
+                row.item().clinicalRequest(),
+                new OperatorContext(actor.equals(row.performerId()), row.roomDeparted())
+        )).toList();
     }
 
     @Transactional

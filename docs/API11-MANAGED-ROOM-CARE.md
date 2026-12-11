@@ -151,6 +151,10 @@ completed or departed room on a visit still awaiting closure. An eligible
 doctor with no matching assignments sees an empty list. The legacy
 `GET /api/v1/hospital/encounters/assigned` keeps its existing scope.
 
+Each assigned row includes `patientName`, the chart display name. The
+assigned-room read audit covers this field. Visit progress, room operator
+queues and room action responses omit it.
+
 Use each `items` entry's `encounterId` for the room actions and shared
 clinical chart, and `ticket.visitId` for progress and finalization review.
 Room and ticket state indicate the next clinical action. Finalization review
