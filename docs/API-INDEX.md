@@ -107,6 +107,9 @@ and state checks. Use managed visit progress for managed room status.
 
 ## Technical and operational discovery
 
+The [administrator operational access API](API17-ADMIN-OPERATIONAL-ACCESS.md)
+manages outpatient grants and existing doctor profile links for User accounts.
+
 These endpoints support infrastructure and integration work. They are outside
 the frontend clinical workflow. See the [development guide](DEVELOPMENT.md).
 
@@ -125,7 +128,7 @@ body and uses the configured route security rules.
 
 ## Generated OpenAPI response notes
 
-The generated inventory has **84 paths and 102 operations**. Use the feature
+The generated inventory has **96 paths and 114 operations**. Use the feature
 guides alongside the generated schemas when interpreting response lists.
 
 | Contract note | Actual behavior to handle |

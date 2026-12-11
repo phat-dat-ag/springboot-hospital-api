@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 
 @Getter
 public enum ErrorCode {
+    ADMIN_ACCESS_CONFLICT(HttpStatus.CONFLICT, "Operational assignment or profile changed"),
+    ADMIN_ACCOUNT_INELIGIBLE(HttpStatus.CONFLICT, "Account role or activation is incompatible"),
 
     // Client errors
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "Invalid request"),
