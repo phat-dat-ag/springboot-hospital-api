@@ -13,6 +13,7 @@ import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterRegistrationStore;
 import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
 import com.hospitalmanagement.hospital.outpatient.access.WorkspaceGrantsService;
+import com.hospitalmanagement.hospital.outpatient.access.AdminAccessDtos.Grant;
 import com.hospitalmanagement.hospital.outpatient.access.WorkspaceGrantsService.WorkspaceGrants;
 import com.hospitalmanagement.hospital.patient.service.PatientDemographicsService;
 import com.hospitalmanagement.hospital.patient.service.PatientSearchService;
@@ -88,6 +89,29 @@ class OpenApiDocumentationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Test
+    void documentsAdministrationAndDeniesStaffBeforeReadingAssignments() throws Exception {
+        String admin = "$.paths['/api/v1/hospital/admin";
+        String account = admin + "/accounts/{accountId}";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(admin + "/access-options'].get.responses['200']").exists())
+                .andExpect(jsonPath(account + "/access'].get.responses['403']").exists())
+                .andExpect(jsonPath(account + "/assignments'].post.responses['409']").exists())
+                .andExpect(jsonPath(account + "/assignments/{assignmentId}'].delete").exists())
+                .andExpect(jsonPath(account + "/doctor-profile'].put").exists());
+
+        var access = get("/api/v1/hospital/admin/accounts/{accountId}/access", UUID.randomUUID())
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_STAFF")));
+
+        mockMvc.perform(access).andExpect(status().isForbidden());
+
+        Grant cashier = objectMapper.readValue("{\"kind\":\"CASHIER\"}", Grant.class);
+
+        assertThat(cashier.canVerify()).isFalse();
+    }
 
     @Test
     void phaseSixDocumentsPharmacyQuotePurchaseReceiptAndSetup() throws Exception {
