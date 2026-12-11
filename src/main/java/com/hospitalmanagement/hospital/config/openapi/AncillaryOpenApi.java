@@ -106,7 +106,7 @@ final class AncillaryOpenApi {
                 GET,
                 OUTPATIENT + "/ancillary/services/{serviceId}/worklist",
                 "List assigned-service ancillary work and its authorization state",
-                response(200, "OK"),
+                response(200, "Orders with caller-relative performer and room departure flags"),
                 response(400, "Invalid service or page")
         );
 

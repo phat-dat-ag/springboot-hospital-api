@@ -154,6 +154,14 @@ class ManagedRoomCareIntegrationTest extends ManagedOutpatientApiFixture {
                 .andExpect(status().isNotFound());
         post(ROOM_CARE + secondEncounter + "/arrival", roomStaff, null)
                 .andExpect(status().isOk());
+        get(ROOM_CARE + "assigned", firstDoctor.actor())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].patientName").value("Synthetic"));
+        get(ROOM_CARE + "assigned", replacement.actor())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(0));
+        get(INTAKE + "/visits/" + visitId + "/progress", roomStaff)
+                .andExpect(jsonPath("$.data.rooms[*].patientName").isEmpty());
         post(ROOM_CARE + secondEncounter + "/start", firstDoctor.actor(), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("in_progress"));

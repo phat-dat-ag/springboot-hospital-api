@@ -17,7 +17,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -111,6 +113,15 @@ class AncillaryWorkflowIntegrationTest extends ManagedOutpatientApiFixture {
                 .andExpect(jsonPath("$.error.details[0].message").value(first.toString()));
 
         post(work + "/start", worker, null).andExpect(status().isOk());
+        String worklist = INTAKE + "/ancillary/services/" + blood + "/worklist";
+        get(worklist, worker)
+                .andExpect(jsonPath("$.data[*].operator.assignedPerformer").value(hasItem(true)))
+                .andExpect(jsonPath("$.data[*].operator.roomDeparted").value(hasItem(false)));
+        get(worklist, verifier)
+                .andExpect(jsonPath("$.data[*].operator.assignedPerformer")
+                        .value(everyItem(is(false))));
+        get(ROOM_CARE + roomAEncounter + "/ancillary-orders", physicianA.actor())
+                .andExpect(jsonPath("$.data[*].operator").isEmpty());
         post(work + "/performance", worker, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.order.stage").value("awaiting_result"));
         post(work + "/performance", worker, null).andExpect(status().isOk());

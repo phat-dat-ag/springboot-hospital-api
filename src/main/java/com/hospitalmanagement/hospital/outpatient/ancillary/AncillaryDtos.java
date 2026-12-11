@@ -1,5 +1,7 @@
 package com.hospitalmanagement.hospital.outpatient.ancillary;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -86,7 +88,21 @@ public final class AncillaryDtos {
 
     public record WorkItem(
             Order order,
-            String clinicalRequest
+
+            String clinicalRequest,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            OperatorContext operator
+    ) {
+        public WorkItem(Order order, String clinicalRequest) {
+            this(order, clinicalRequest, null);
+        }
+    }
+
+    public record OperatorContext(
+            boolean assignedPerformer,
+
+            boolean roomDeparted
     ) {
     }
 

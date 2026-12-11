@@ -45,7 +45,8 @@ public class RoomCareStore {
                    e.clinical_conclusion, e.resolved_by_user_id, e.resolution_reason,
                    e.departure_note, r.id AS room_id, r.code, r.name,
                    t.id AS ticket_id, t.ticket_number, t.changed_at, t.status AS ticket_status,
-                   c.clinic_date, paused.order_ids, paused.pending_ids, paused.cancelled_ids
+                   c.clinic_date, paused.order_ids, paused.pending_ids, paused.cancelled_ids,
+                   concat_ws(' ', p.given_name, nullif(p.family_name, '')) AS patient_name
             FROM medical_encounters e
             JOIN outpatient_rooms r ON r.id = e.room_id
             JOIN outpatient_tickets t ON t.encounter_id = e.id
@@ -171,7 +172,7 @@ public class RoomCareStore {
                 .param("doctor", doctor)
                 .param("after", after)
                 .param("limit", limit)
-                .query((row, index) -> state(row))
+                .query((row, index) -> state(row, row.getString("patient_name")))
                 .list();
     }
 
@@ -437,6 +438,10 @@ public class RoomCareStore {
     }
 
     private static RoomState state(ResultSet row) throws SQLException {
+        return state(row, null);
+    }
+
+    private static RoomState state(ResultSet row, String patientName) throws SQLException {
         RoomTicket ticket = ticket(row);
         Room room = new Room(ticket.roomId(), row.getString("code"), row.getString("name"));
         RoomProgress progress = new RoomProgress(
@@ -448,7 +453,8 @@ public class RoomCareStore {
                 instant(row, "updated_at"),
                 instant(row, "started_at"),
                 instant(row, "resolved_at"),
-                awaitedResults(row)
+                awaitedResults(row),
+                patientName
         );
 
         return new RoomState(
