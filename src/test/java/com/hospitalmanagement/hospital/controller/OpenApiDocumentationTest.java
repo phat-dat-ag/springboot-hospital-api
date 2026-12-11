@@ -12,6 +12,8 @@ import com.hospitalmanagement.hospital.encounter.service.EncounterRegistrationSe
 import com.hospitalmanagement.hospital.encounter.service.EncounterAccess;
 import com.hospitalmanagement.hospital.encounter.repository.EncounterRegistrationStore;
 import com.hospitalmanagement.hospital.encounter.service.EncounterStatusService;
+import com.hospitalmanagement.hospital.outpatient.access.WorkspaceGrantsService;
+import com.hospitalmanagement.hospital.outpatient.access.WorkspaceGrantsService.WorkspaceGrants;
 import com.hospitalmanagement.hospital.patient.service.PatientDemographicsService;
 import com.hospitalmanagement.hospital.patient.service.PatientSearchService;
 import com.hospitalmanagement.hospital.patient.service.PatientService;
@@ -30,13 +32,16 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -74,6 +79,9 @@ class OpenApiDocumentationTest {
 
     @MockitoBean
     private PatientService patientService;
+
+    @MockitoBean
+    private WorkspaceGrantsService workspaceGrantsService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -337,12 +345,35 @@ class OpenApiDocumentationTest {
     }
 
     @Test
+    void workspaceGrantsUsesOnlyTheAuthenticatedStaffSubject() throws Exception {
+        String path = "/api/v1/hospital/outpatient/workspace-grants";
+        UUID actor = UUID.randomUUID();
+        given(workspaceGrantsService.findGrants(actor))
+                .willReturn(new WorkspaceGrants(true, false, true));
+
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path).with(jwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_DOCTOR"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(path).param("userId", UUID.randomUUID().toString()).with(jwt()
+                        .jwt(token -> token.subject(actor.toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_STAFF"))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.roomCoordination").value(true))
+                .andExpect(jsonPath("$.data.cashier").value(false))
+                .andExpect(jsonPath("$.data.pharmacy").value(true))
+                .andExpect(jsonPath("$.data.length()").value(3));
+    }
+
+    @Test
     void outpatientOperatorEntryPointsHaveBearerSecurityAndDocumentTheirInputs() throws Exception {
         String outpatient = "$.paths['/api/v1/hospital/outpatient";
         String cashier = outpatient + "/cashier/visits/lookup'].post";
         String pharmacy = outpatient + "/pharmacy/visits/lookup'].post";
         String doctor = outpatient + "/room-encounters/assigned'].get";
         String grants = outpatient + "/ancillary/service-grants'].get";
+        String workspaceGrants = outpatient + "/workspace-grants'].get";
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -356,6 +387,11 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath(grants + ".security[0].bearerAuth").isArray())
                 .andExpect(jsonPath(grants + ".parameters[*].name")
                         .value(containsInAnyOrder("after", "size")))
+                .andExpect(jsonPath(workspaceGrants + ".security[0].bearerAuth").isArray())
+                .andExpect(jsonPath(workspaceGrants + ".parameters").doesNotExist())
+                .andExpect(jsonPath(workspaceGrants + ".responses['403']").exists())
+                .andExpect(jsonPath("$.components.schemas.WorkspaceGrants.properties"
+                        + ".roomCoordination.type").value("boolean"))
                 .andExpect(jsonPath("$.components.schemas.VisitLookupRequest.required")
                         .value(containsInAnyOrder("medicalRecordNumber")));
     }

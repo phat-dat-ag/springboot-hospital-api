@@ -7,6 +7,7 @@ import static io.swagger.v3.oas.models.PathItem.HttpMethod.PUT;
 import static com.hospitalmanagement.hospital.config.openapi.OperationDocumentation.BAD_REQUEST;
 import static com.hospitalmanagement.hospital.config.openapi.OperationDocumentation.DOCTOR_LOOKUP_LIMIT;
 import static com.hospitalmanagement.hospital.config.openapi.OperationDocumentation.OUTPATIENT;
+import static com.hospitalmanagement.hospital.config.openapi.OperationDocumentation.STAFF_REQUIRED;
 import static com.hospitalmanagement.hospital.config.openapi.OperationDocumentation.response;
 
 final class RoomCareOpenApi {
@@ -14,6 +15,14 @@ final class RoomCareOpenApi {
     }
 
     public static void document(OperationDocumentation api) {
+        api.describe(
+                GET,
+                OUTPATIENT + "/workspace-grants",
+                "Check the caller's room coordination, cashier and pharmacy eligibility",
+                response(200, "Assignment flags for the signed-in staff member"),
+                STAFF_REQUIRED
+        );
+
         api.describe(
                 GET,
                 OUTPATIENT + "/room-encounters/assigned",
