@@ -34,6 +34,18 @@ review's status, blockers, and tokens before posting any movement.
 Page size defaults to 20 and allows 1–50. Send `nextCursor` as `after` with
 the same MRN for the next page.
 
+## Find settled visits
+
+To recover a recorded settlement after reopening the workspace, send the same
+body to `POST /api/v1/hospital/outpatient/cashier/visits/lookup?settled=true`.
+This scope includes clinical and administrative settlements. Each result adds
+`settledAt` and offers only `READ_RECORDED_SETTLEMENT`. Use the date, reception
+number and settlement time to select the visit, then read its posted outcome
+and stored allocations via `GET /visits/{visitId}/settlement-review`. A posted
+outcome has no confirmation token. Keep `settled=true` when following a cursor.
+Omitting the parameter, or setting it to `false`, retains the open-only lookup.
+Both scopes require the active cashier assignment and audit each returned visit.
+
 ## Review and confirm a selected visit
 
 | Request | Behavior |
