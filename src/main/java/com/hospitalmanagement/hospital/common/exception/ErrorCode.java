@@ -21,6 +21,8 @@ public enum ErrorCode {
     ),
     PATIENT_CCCD_CONFLICT(HttpStatus.CONFLICT, "CCCD is already registered to a patient"),
     PATIENT_BHYT_CONFLICT(HttpStatus.CONFLICT, "BHYT is already registered to a patient"),
+    PATIENT_PORTAL_ACCESS_DENIED(HttpStatus.FORBIDDEN, "Patient portal access is not authorized"),
+    PATIENT_PORTAL_UNLINKED(HttpStatus.FORBIDDEN, "Patient account has no active chart link"),
     CONTACT_DETAILS_REQUIRED(
             HttpStatus.BAD_REQUEST,
             "Each contact requires a nonblank phone, email or address"

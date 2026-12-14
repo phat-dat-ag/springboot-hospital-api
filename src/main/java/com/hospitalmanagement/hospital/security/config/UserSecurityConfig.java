@@ -237,6 +237,13 @@ public class UserSecurityConfig {
                 .requestMatchers("/api/v1/hospital/outpatient/pharmacy/visits/**").hasRole("STAFF")
                 .requestMatchers("/api/v1/hospital/outpatient/**").hasRole("STAFF")
                 .requestMatchers("/api/v1/hospital/admin/**").hasRole("ADMIN")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/hospital/patient-portal/profile",
+                        "/api/v1/hospital/patient-portal/visits",
+                        "/api/v1/hospital/patient-portal/visits/*"
+                ).hasRole("PATIENT")
+                .requestMatchers("/api/v1/hospital/patient-portal/**").denyAll()
                 .requestMatchers("/api/v1/hospital/**").hasAnyRole("USER", "ADMIN")
                 .anyRequest().authenticated());
         return http.build();
