@@ -20,7 +20,8 @@ public final class SettlementDtos {
     public enum CashierAction {
         REVIEW_EXAMINATION_PAYMENT,
         REVIEW_ANCILLARY_FINANCE,
-        REVIEW_SETTLEMENT
+        REVIEW_SETTLEMENT,
+        READ_RECORDED_SETTLEMENT
     }
 
     public record CashierVisitSummary(
@@ -30,7 +31,9 @@ public final class SettlementDtos {
 
             long receptionNumber,
 
-            List<CashierAction> actions
+            List<CashierAction> actions,
+
+            Instant settledAt
     ) {
     }
 

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
@@ -40,10 +41,13 @@ public class SettlementController extends BaseController {
             @RequestBody
             VisitLookupRequest request,
 
+            @RequestParam(defaultValue = "false")
+            boolean settled,
+
             JwtAuthenticationToken authentication
     ) {
         return success(
-                settlementService.lookupVisits(request, authentication),
+                settlementService.lookupVisits(request, settled, authentication),
                 ResponseEntity.ok().cacheControl(CacheControl.noStore())
         );
     }

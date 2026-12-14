@@ -24,8 +24,8 @@ final class OutpatientClinicalOpenApi {
         api.describe(
                 POST,
                 OUTPATIENT + "/cashier/visits/lookup",
-                "Find open cashier visits by exact hospital medical record number",
-                response(200, "Open visits and available financial reviews, or an empty page"),
+                "Find open or settled cashier visits by exact medical record number",
+                response(200, "Visit page in the selected scope, with available review actions"),
                 BAD_REQUEST,
                 response(403, "Active cashier assignment required")
         );

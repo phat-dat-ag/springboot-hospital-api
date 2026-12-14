@@ -53,11 +53,14 @@ public class SettlementService {
     @Transactional
     public CashierVisitPage lookupVisits(
             VisitLookupRequest request,
+
+            boolean settled,
+
             JwtAuthenticationToken authentication
     ) {
         UUID actor = cashier(authentication);
 
-        var rows = outpatientVisitRepository.findOpenForCashier(request);
+        var rows = outpatientVisitRepository.findForCashier(request, settled);
         int size = request.size();
 
         var visits = rows.stream().limit(size).map(row -> {
@@ -73,7 +76,8 @@ public class SettlementService {
                     row.visitId(),
                     row.registrationDate(),
                     row.number(),
-                    actions(row)
+                    actions(row),
+                    row.settledAt() == null ? null : row.settledAt().toInstant()
             );
         }).toList();
 
@@ -84,6 +88,10 @@ public class SettlementService {
     }
 
     private static List<CashierAction> actions(CashierVisit visit) {
+        if (visit.settledAt() != null) {
+            return List.of(CashierAction.READ_RECORDED_SETTLEMENT);
+        }
+
         if (!visit.paid()) {
             return List.of(CashierAction.REVIEW_EXAMINATION_PAYMENT);
         }

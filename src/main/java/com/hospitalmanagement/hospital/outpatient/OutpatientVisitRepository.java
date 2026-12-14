@@ -70,25 +70,28 @@ public class OutpatientVisitRepository {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
-    public List<CashierVisit> findOpenForCashier(VisitLookupRequest request) {
+    public List<CashierVisit> findForCashier(VisitLookupRequest request, boolean settled) {
         return jdbc.sql("""
                         SELECT v.id AS visit_id, p.id AS patient_id, v.registration_date,
                                coalesce(t.reception_display_number, t.ticket_number) AS number,
+                               s.settled_at,
                                EXISTS (
                                    SELECT 1 FROM active_outpatient_money_movements m
                                    WHERE m.visit_id = v.id AND m.kind = 'examination_payment'
                                ) AS paid,
                                EXISTS (SELECT 1 FROM outpatient_finalizations f
                                        WHERE f.visit_id = v.id) AS signed
-                        """ + LOOKUP_SCOPE + LOOKUP_FILTER + """
-                          AND NOT EXISTS (SELECT 1 FROM outpatient_settlements s
-                                          WHERE s.visit_id = v.id)
-                          AND NOT EXISTS (SELECT 1 FROM outpatient_administrative_closures a
-                                          WHERE a.visit_id = v.id)
+                        """ + LOOKUP_SCOPE + """
+                        LEFT JOIN outpatient_settlements s ON s.visit_id = v.id
+                        LEFT JOIN outpatient_administrative_closures a ON a.visit_id = v.id
+                        """ + LOOKUP_FILTER + """
+                          AND ((:settled AND s.visit_id IS NOT NULL)
+                               OR (NOT :settled AND s.visit_id IS NULL AND a.visit_id IS NULL))
                         ORDER BY v.id LIMIT :limit
                         """)
                 .param("mrn", request.medicalRecordNumber().strip())
                 .param("after", request.after())
+                .param("settled", settled)
                 .param("limit", request.size() + 1)
                 .query(CashierVisit.class)
                 .list();
@@ -128,7 +131,9 @@ public class OutpatientVisitRepository {
 
             boolean paid,
 
-            boolean signed
+            boolean signed,
+
+            OffsetDateTime settledAt
     ) {
     }
 

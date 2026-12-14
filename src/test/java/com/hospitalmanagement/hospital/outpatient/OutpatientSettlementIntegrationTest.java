@@ -158,6 +158,22 @@ class OutpatientSettlementIntegrationTest extends ManagedOutpatientApiFixture {
         JsonNode paid = pay(registrar, cashier, issueAndCall(registrar, "BHYT"), List.of(room), "BHYT");
         UUID visit = id(paid, "id");
         UUID encounter = id(roomFrom(paid, room), "encounterId");
+        String medicalRecordNumber = jdbc.queryForObject("""
+                SELECT p.medical_record_number FROM patients p
+                JOIN outpatient_visits v ON v.patient_id = p.id WHERE v.id = ?
+                """, String.class, visit);
+        var lookup = Map.of("medicalRecordNumber", medicalRecordNumber);
+        String cashierLookup = INTAKE + "/cashier/visits/lookup";
+        String settledLookup = cashierLookup + "?settled=true";
+
+        post(cashierLookup, cashier, lookup)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].visitId").value(visit.toString()))
+                .andExpect(jsonPath("$.data.items[0].settledAt").doesNotExist());
+        post(settledLookup, cashier, lookup)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+
         skip(encounter, operator);
 
         var command = new HashMap<>(confirmation(settlementReview(visit, cashier)));
@@ -167,6 +183,24 @@ class OutpatientSettlementIntegrationTest extends ManagedOutpatientApiFixture {
                 .andExpect(jsonPath("$.data.closureType").value("administrative"))
                 .andExpect(jsonPath("$.data.balanceVnd").value(-EXAMINATION_VND))
                 .andExpect(jsonPath("$.data.movementKind").value("settlement_refund"));
+
+        post(cashierLookup, cashier, lookup)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        post(settledLookup, operator, lookup).andExpect(status().isForbidden());
+        post(settledLookup, cashier, lookup)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].visitId").value(visit.toString()))
+                .andExpect(jsonPath("$.data.items[0].settledAt").isString())
+                .andExpect(jsonPath("$.data.items[0].actions.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].actions[0]")
+                        .value("READ_RECORDED_SETTLEMENT"));
+        get(visitPath(visit) + "/settlement-review", cashier)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("settled"))
+                .andExpect(jsonPath("$.data.reviewToken").doesNotExist())
+                .andExpect(jsonPath("$.data.settlement.balanceVnd").value(-EXAMINATION_VND));
+
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM outpatient_finalizations WHERE visit_id = ?
                 """, Integer.class, visit)).isZero();
