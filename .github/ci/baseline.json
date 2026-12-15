@@ -1,0 +1,238 @@
+{
+  "hospital": "40a398cf2ced8342a03ad6eb8b1602095b20c9cf",
+  "root": "4a7f5cdaa991bb88b0482737abc6fc1d2fc23f5a",
+  "failures": {
+    "com.hospitalmanagement.hospital.controller.HospitalFoundationTest.obsoleteRoutesRemainAbsent": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.controller.HospitalFoundationTest.patientSearchRequiresAdmin": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.controller.HospitalFoundationTest.readinessIsPublicWithoutExternalDatabaseInThisTest": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.controller.HospitalFoundationTest.technicalJwksEndpointRequiresAUserRole": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.attachesFreshSignedServiceTokenForEveryRequest(CapturedOutput)": [
+      "error",
+      "java.lang.NullPointerException Cannot invoke \"tools.jackson.databind.JsonNode.intValue()\" because \"user.role\" is null"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.classifiesEligibilityTimeoutAsUnavailable": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: DOCTOR_ACCOUNT_UNAVAILABLE but was: INTERNAL_SERVER_ERROR"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.consumesAuthoritativeRoleWithoutForwardingItToTheTechnicalResponse": [
+      "failure",
+      "org.opentest4j.AssertionFailedError Expecting value to be false but was true"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.differentiatesAuthoritativeMissingAccountFromOtherDependencyFailures": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: DOCTOR_ACCOUNT_NOT_FOUND but was: INTERNAL_SERVER_ERROR"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.disabledAttachmentDoesNotGenerateTokens": [
+      "error",
+      "java.lang.NullPointerException Cannot invoke \"tools.jackson.databind.JsonNode.intValue()\" because \"user.role\" is null"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.doesNotCoerceAnActivationStringForEligibility": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: DOCTOR_ACCOUNT_INVALID_RESPONSE but was: USER_INVALID_ROLE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.readsCurrentUserContractAndSendsMetadataWithoutAuthentication": [
+      "error",
+      "java.lang.NullPointerException Cannot invoke \"tools.jackson.databind.JsonNode.intValue()\" because \"user.role\" is null"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[1]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[2]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[3]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[4]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[5]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[7]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMalformedOrIncompleteSuccessfulResponses(String)[8]": [
+      "failure",
+      "org.opentest4j.AssertionFailedError expected: INTERNAL_SERVER_ERROR but was: USER_INVALID_RESPONSE"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[10]": [
+      "error",
+      "tools.jackson.databind.exc.JsonNodeException 'ObjectNode' method `intValue()` cannot coerce value {...(0 properties}] to `int`: value type not numeric"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[1]": [
+      "error",
+      "java.lang.NullPointerException Cannot invoke \"tools.jackson.databind.JsonNode.intValue()\" because \"user.role\" is null"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[2]": [
+      "error",
+      "tools.jackson.databind.exc.JsonNodeException 'NullNode' method `intValue()` cannot coerce value <null> to `int`: value type not numeric"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[3]": [
+      "error",
+      "tools.jackson.databind.exc.JsonNodeException 'StringNode' method `intValue()` cannot coerce value \"4\" to `int`: value type not numeric"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[5]": [
+      "error",
+      "tools.jackson.databind.exc.JsonNodeException 'DoubleNode' method `intValue()` cannot convert value 4.5 to `int`: value has fractional part"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[8]": [
+      "error",
+      "tools.jackson.databind.exc.JsonNodeException 'LongNode' method `intValue()` cannot convert value 4294967300 to `int`: value not in 32-bit `int` range"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.rejectsMissingOrMalformedRolesOnlyForAuthoritativeIdentity(String)[9]": [
+      "error",
+      "tools.jackson.databind.exc.JsonNodeException 'BooleanNode' method `intValue()` cannot coerce value true to `int`: value type not numeric"
+    ],
+    "com.hospitalmanagement.hospital.integration.user.client.UserServiceClientTest.validatedIncomingCorrelationReachesUserHttpCallAndResponse": [
+      "error",
+      "java.lang.NullPointerException Cannot invoke \"tools.jackson.databind.JsonNode.intValue()\" because \"user.role\" is null"
+    ],
+    "com.hospitalmanagement.hospital.metrics.InternalClientMetricsTest.managedBuilderRecordsEachExchangeOnceWithTemplatesAndCorrelation": [
+      "error",
+      "java.lang.NullPointerException Cannot invoke \"tools.jackson.databind.JsonNode.intValue()\" because \"user.role\" is null"
+    ],
+    "com.hospitalmanagement.hospital.patient.controller.PatientControllerTest.invalidEnumReportsSafeFieldDetailsInResponseAndCompletionLog": [
+      "failure",
+      "java.lang.AssertionError Expected size: 1 but was: 3 in: [[INFO] API request started, [INFO] API handler selected, [INFO] API request rejected]"
+    ],
+    "com.hospitalmanagement.hospital.patient.dto.request.RegisterPatientRequestTest.rejectsNullContactEntriesThroughValidation": [
+      "error",
+      "java.lang.NullPointerException at java.base/java.util.Objects.requireNonNull(Objects.java:209)"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.adminTokenWithV2": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.clockSkewAllowsRecentlyExpiredToken": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.decoderSendsCallerAndCurrentCorrelationHeaders": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.deniesNonStaffOnEveryPatientRoute(int)[1]": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.deniesNonStaffOnEveryPatientRoute(int)[2]": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.deniesNonStaffOnEveryPatientRoute(int)[3]": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.deniesNonStaffOnEveryPatientRoute(int)[4]": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.expired": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.futureIssuedAt": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.futureNotBefore": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.insufficientPermissions": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.invalidSignatureForTrustedKid": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.malformedToken": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.missingExpiration": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.missingKid": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.missingRole": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.missingSubject": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.missingToken": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.outageCanUseCachedKeyButCannotAcceptUnknownKey": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.outageWithoutCacheFailsClosed": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.requiresValidAuthenticationOnEveryPatientRoute": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.rotationRefreshesNewKidAndRetainsOldVerificationKey": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.signedStaffTokenCanRegisterSearchAndReadDemographics": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.stringRoleMatchesIssuerSemantics": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.tamperedPayload": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.unknownKey": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.untrustedIssuer": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.userTokenWithV1": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ],
+    "com.hospitalmanagement.hospital.security.jwt.user.JwtAuthenticationTest.wrongAlgorithm": [
+      "error",
+      "java.lang.IllegalStateException org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.hospitalmanagement.hospital.doctor.repository.DoctorRepository' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}"
+    ]
+  }
+}
