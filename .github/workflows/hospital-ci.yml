@@ -1,0 +1,90 @@
+name: Hospital CI
+on:
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  MIGRATION_ROOT: 4a7f5cdaa991bb88b0482737abc6fc1d2fc23f5a
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: springboot-hospital-api
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: springboot-hospital-api
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: phat-dat-ag/springboot-project
+          ref: ${{ env.MIGRATION_ROOT }}
+          token: ${{ secrets.HOSPITAL_ROOT_READ_TOKEN || github.token }}
+          path: integration-source
+          sparse-checkout: db/migration/hospital
+          persist-credentials: false
+      - run: cp -r integration-source/db .
+        working-directory: .
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: springboot-hospital-api/pom.xml
+      - run: |
+          java -version
+          bash ./mvnw -version
+      - name: Build and focused contracts
+        run: bash ./mvnw -B -ntp clean verify -Dtest=OpenApiDocumentationTest,PatientPortalServiceTest,PatientDemographicsControllerTest,PatientSearchControllerTest,InternalJwtTokenServiceTest
+      - name: Full suite with known failure comparison
+        run: |
+          status=0
+          bash ./mvnw -B -ntp clean verify || status=$?
+          python3 .github/ci/compare.py target/surefire-reports .github/ci/baseline.json "$status"
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: clinical_ci
+          POSTGRES_PASSWORD: clinical_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U clinical_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: springboot-hospital-api
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: springboot-hospital-api
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: phat-dat-ag/springboot-project
+          ref: ${{ env.MIGRATION_ROOT }}
+          token: ${{ secrets.HOSPITAL_ROOT_READ_TOKEN || github.token }}
+          path: integration-source
+          sparse-checkout: db/migration/hospital
+          persist-credentials: false
+      - run: cp -r integration-source/db .
+        working-directory: .
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: springboot-hospital-api/pom.xml
+      - run: |
+          java -version
+          bash ./mvnw -version
+          bash .github/ci/postgres.sh
